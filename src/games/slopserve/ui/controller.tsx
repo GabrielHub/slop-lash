@@ -5,7 +5,15 @@ import { api } from "../../../../convex/_generated/api";
 import { useModeView, usePlayers, useRoom, useRoomAction } from "@/room/context";
 import { buzz } from "@/room/moment/buzz";
 import { FULL_HEAT, OPENING_MS } from "../constants";
-import { champion, contactWindow, opposite, receiver, teamNames, type Side } from "../rally";
+import {
+  champion,
+  contactWindow,
+  defender,
+  opposite,
+  receiver,
+  teamNames,
+  type Side,
+} from "../rally";
 import { MotionSwitch } from "./motion";
 import s from "./serve.module.css";
 
@@ -29,9 +37,44 @@ export function ControllerLobby() {
   );
 }
 
+function ReadPad() {
+  const { room } = useRoom().view;
+  const { prediction } = useModeView("SLOPSERVE");
+  const { act, pending, error } = useRoomAction();
+  return (
+    <div className={s.read}>
+      <strong>Where will it land?</strong>
+      <div role="group" aria-label="Read the return">
+        {([0, 1] as const).map((lane) => (
+          <button
+            key={lane}
+            type="button"
+            disabled={prediction !== null || pending}
+            onClick={() => {
+              buzz(12);
+              void act(api.slopserve.play.read, {
+                gameId: room.id,
+                phaseGeneration: room.phaseGeneration,
+                aim: lane,
+              });
+            }}
+            aria-pressed={prediction === lane}
+          >
+            <span aria-hidden="true">{lane === 0 ? "↙" : "↘"}</span>
+            {lane === 0 ? "Guess left" : "Guess right"}
+          </button>
+        ))}
+      </div>
+      <p role="status">
+        {error ?? (prediction === null ? "Correct guess = more time + Heat" : "Prediction locked")}
+      </p>
+    </div>
+  );
+}
+
 function SwingPad({ mine, onSwing }: { mine: boolean; onSwing: () => void }) {
   const {
-    view: { room },
+    view: { room, me },
     clockOffsetMs,
     live,
   } = useRoom();
@@ -45,12 +88,13 @@ function SwingPad({ mine, onSwing }: { mine: boolean; onSwing: () => void }) {
   const ready = mine && (readyFor === phaseGeneration || (serving && !opening));
   const hot = match.teams[match.turn].heat === FULL_HEAT;
   const shot = serving ? "Serve" : hot ? "Smash" : "Swing";
+  const early = contactWindow(step, match).early;
+  const teamRead = match.read && match.teams[match.turn].players.some((id) => id === me?.playerId);
 
   useLayoutEffect(() => {
     if (!mine) return;
     const elapsed = Date.now() + clockOffsetMs - phaseStartedAt;
-    const delay =
-      (serving ? (opening ? OPENING_MS : 0) : match.flightMs - contactWindow(step).early) - elapsed;
+    const delay = (serving ? (opening ? OPENING_MS : 0) : match.flightMs - early) - elapsed;
     const pulse = window.setTimeout(
       () => {
         setReadyFor(phaseGeneration);
@@ -73,7 +117,7 @@ function SwingPad({ mine, onSwing }: { mine: boolean; onSwing: () => void }) {
     clockOffsetMs,
     phaseStartedAt,
     phaseGeneration,
-    step,
+    early,
     match.flightMs,
     flying,
     serving,
@@ -102,6 +146,7 @@ function SwingPad({ mine, onSwing }: { mine: boolean; onSwing: () => void }) {
         <span className={s.seam} />
         <strong>{ready ? shot : mine ? "Ready" : phase === "POINT" ? "Point" : "Wait"}</strong>
         {mine && <span>{ready ? "Now!" : flying ? "Match the rings" : "Get set"}</span>}
+        {!mine && phase === "RALLY" && <span>{teamRead ? "Good read!" : "Pick your aim"}</span>}
       </span>
     </button>
   );
@@ -124,6 +169,7 @@ export function Controller() {
   const aim = lockedLane ?? opposite(opponent.lane);
   const player = receiver(match);
   const mine = (room.phase === "RALLY" || room.phase === "SERVE") && player === me?.playerId;
+  const reading = room.phase === "RALLY" && defender(match) === me?.playerId;
   const point = room.phase === "POINT";
   const final = room.status === "FINISHED";
   const wins = champion(match);
@@ -137,8 +183,12 @@ export function Controller() {
     : mine
       ? room.phase === "SERVE"
         ? "Your serve"
-        : "Your return"
-      : `${byId(player)?.name ?? "Rival"} ${room.phase === "SERVE" ? "serves" : "returns"}`;
+        : match.read
+          ? "Good read!"
+          : "Your return"
+      : reading
+        ? "Read the return"
+        : `${byId(player)?.name ?? "Rival"} ${room.phase === "SERVE" ? "serves" : "returns"}`;
 
   function swing() {
     if (!mine || pending) return;
@@ -183,7 +233,13 @@ export function Controller() {
           <h1 className={s.notice} role="status">
             {notice}
           </h1>
-          <SwingPad mine={mine} onSwing={swing} />
+          {reading ? <ReadPad /> : <SwingPad mine={mine} onSwing={swing} />}
+          <p className="text-center text-sm" role="status">
+            {error ??
+              (lockedLane === null
+                ? "Auto aim · Tap a lane to lock"
+                : "Aim locked · Tap again for auto")}
+          </p>
           <div className={s.aim} role="group" aria-label="Aim your shot">
             {([0, 1] as const).map((lane) => (
               <button
@@ -192,7 +248,7 @@ export function Controller() {
                 aria-pressed={aim === lane}
                 onClick={() => setLockedLane(lockedLane === lane ? null : lane)}
               >
-                {lane === 0 ? "↙ Left" : "Right ↘"}
+                {lane === 0 ? "↖ Left" : "Right ↗"}
                 <small>
                   {opponent.players.length > 1
                     ? byId(opponent.players[lane])?.name
@@ -203,12 +259,6 @@ export function Controller() {
               </button>
             ))}
           </div>
-          <p className="text-center text-sm" role="status">
-            {error ??
-              (lockedLane === null
-                ? "Auto aim · Tap a lane to lock"
-                : "Aim locked · Tap again for auto")}
-          </p>
           <MotionSwitch onSwing={swing} />
         </>
       )}

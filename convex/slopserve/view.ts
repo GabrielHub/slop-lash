@@ -6,12 +6,14 @@ import { court } from "./mode";
 export async function slopserveView(
   ctx: QueryCtx,
   game: Doc<"games">,
-  _viewerId: Id<"players"> | null,
+  viewerId: Id<"players"> | null,
   players: Promise<Doc<"players">[]>,
 ) {
+  const row = game.status === "LOBBY" ? null : await court(ctx, game._id);
   const match =
-    game.status === "LOBBY"
-      ? newMatch((await players).filter((p) => p.kickedAt === undefined).map((p) => p._id))
-      : (await court(ctx, game._id)).match;
-  return { kind: "SLOPSERVE" as const, match };
+    row?.match ??
+    newMatch((await players).filter((p) => p.kickedAt === undefined).map((p) => p._id));
+  // The next hitter and the TV cannot see the defender's choice.
+  const prediction = row?.prediction?.player === viewerId ? row.prediction.lane : null;
+  return { kind: "SLOPSERVE" as const, match, prediction };
 }

@@ -6,14 +6,16 @@ import { api } from "../../../../convex/_generated/api";
 import { playSound } from "@/lib/sounds";
 import { canSubscribe, useModeView, useRoom, useRoomAction, useServerNow } from "@/room/context";
 import { buzz, useReducedAfterMount, useStageFx } from "@/room/moment";
-import { advanceBattle, startBattle, type Input, type Vector } from "../battle";
+import { advanceBattle, startBattle, canMove, type Input, type Vector } from "../battle";
 import { DASH_MS, OPEN_RIM_MS } from "../constants";
-import { bowl, COLORS, drawBattle, EXTENT } from "./draw";
+import { bowl, COLORS, drawBattle, EXTENT, type Trails } from "./draw";
 import css from "./spin.module.css";
+import { TopIcon } from "./top-icon";
 
 function useBowl(phone: boolean, events: Input[], seat: number) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const floor = useRef<HTMLCanvasElement | null>(null);
+  const trails = useRef<Trails>([]);
   const aimRef = useRef<Vector | null>(null);
   const {
     live,
@@ -31,7 +33,11 @@ function useBowl(phone: boolean, events: Input[], seat: number) {
     if (!node) return;
     const resize = new ResizeObserver(() => {
       const width = Math.min(1800, Math.round(node.clientWidth * window.devicePixelRatio));
-      if (!width || (width === node.width && floor.current)) return;
+      if (!width) {
+        floor.current = null;
+        return;
+      }
+      if (width === node.width && floor.current) return;
       node.width = node.height = width;
       floor.current = bowl(width);
     });
@@ -48,9 +54,11 @@ function useBowl(phone: boolean, events: Input[], seat: number) {
         ? seats.map((id, i) => (players.some((player) => player.id === id) ? ready[i] : null))
         : null;
     let frame = 0;
-    function render() {
+    let lastDraw = -Infinity;
+    function render(now: number) {
       frame = requestAnimationFrame(render);
-      if (!floor.current || !ctx) return;
+      if (!floor.current || !ctx || now - lastDraw < 16) return;
+      lastDraw = now;
       const elapsed = Math.max(0, Date.now() + clockOffsetMs - phaseStartedAt);
       if (phase === "BATTLE") advanceBattle(state, events, elapsed);
       drawBattle(
@@ -62,12 +70,20 @@ function useBowl(phone: boolean, events: Input[], seat: number) {
         seat,
         aimRef.current ?? (staging ? launches[seat] : null),
         reduced,
+        trails.current,
       );
-      if (!live || phone || phase !== "BATTLE") return;
-      const hit = state.impacts.findLast((e) => e.kind === "hit" || e.kind === "out");
+      if (!live || phase !== "BATTLE") return;
+      const hit = state.impacts.findLast(
+        (e) => e.kind === "hit" || e.kind === "out" || e.kind === "counter",
+      );
       if (hit && hit.at > lastSound.current && elapsed - hit.at < 170) {
         lastSound.current = hit.at;
-        const out = hit.kind === "out";
+        const out = hit.kind === "out" || hit.kind === "counter";
+        if (phone) {
+          if (hit.seat === seat || state.tops[seat]?.struckAt === hit.at)
+            buzz(out ? [24, 25, 45] : 15);
+          return;
+        }
         playSound("stamp-slam", {
           gain: out ? 0.85 : 0.42,
           semitones: out ? -4 : 6,
@@ -76,7 +92,7 @@ function useBowl(phone: boolean, events: Input[], seat: number) {
         if (out && !reduced) fx.shake("soft");
       }
     }
-    render();
+    frame = requestAnimationFrame(render);
     return () => cancelAnimationFrame(frame);
   }, [
     players,
@@ -144,8 +160,13 @@ function Field({
   const knockedOut = done && state.tops.filter((t) => t.spin > 0).length < 2;
   const out = !launching && !top?.spin;
 
-  function send(vector: Vector) {
-    if (!active) return;
+  const canGuard =
+    phone && !launching && !syncing && !done && !pending && canMove(top, at, "guard");
+  const guarding = top?.guardUntil > at;
+  const counter = state.impacts.findLast((e) => e.kind === "counter" && at - e.at <= 600);
+
+  function send(vector: Vector | "guard") {
+    if (vector === "guard" ? !canGuard : !active) return;
     buzz(18);
     void act(api.slopspin.play.steer, {
       gameId: room.id,
@@ -164,7 +185,7 @@ function Field({
     let vector: Vector | null = null;
     if (distance > 10) {
       const strength = Math.max(0.15, Math.min(1, distance / (0.32 * rect.width)));
-      vector = directionalAim(dx, dy, strength);
+      vector = directionalAim(dx, (dy * rect.width) / rect.height, strength);
     } else if (release) {
       // A tap targets a point in the bowl from the top's current position.
       const current = simulate(Date.now() + clockOffsetMs - room.phaseStartedAt).tops[mine];
@@ -190,7 +211,8 @@ function Field({
   const field = <canvas className={css.canvas} ref={canvas} aria-hidden="true" />;
   if (!phone) {
     return (
-      <section className={css.stage}>
+      <section className={css.stage} data-open={open}>
+        <div className={css.stands} aria-hidden="true" />
         <h2 className={css.call} data-danger={open}>
           {launching
             ? "Swipe to launch"
@@ -198,9 +220,11 @@ function Field({
               ? knockedOut
                 ? "Knockout"
                 : "Time!"
-              : open
-                ? "Ring-out zone"
-                : "Dash into a rival"}
+              : counter
+                ? "Counter!"
+                : open
+                  ? "Ring-out zone"
+                  : "Dash into a rival"}
         </h2>
         <div className={css.track}>
           <div className={css.stageBowl}>{field}</div>
@@ -214,7 +238,9 @@ function Field({
                 style={{ color: COLORS[i] }}
                 data-seat={slot}
                 data-count={players.length}
+                data-out={!launching && !spin}
               >
+                <TopIcon seat={i} />
                 <div className={css.label}>
                   P{i + 1} · {player.score} {player.score === 1 ? "win" : "wins"}
                 </div>
@@ -223,7 +249,15 @@ function Field({
                   <div style={{ width: (launching ? (ready[i] ? 100 : 0) : spin) + "%" }} />
                 </div>
                 <b>
-                  {launching ? (ready[i] ? "Locked in" : "Aiming") : spin ? spin + "% spin" : "Out"}
+                  {launching
+                    ? ready[i]
+                      ? "Locked in"
+                      : "Aiming"
+                    : counter?.seat === i
+                      ? "Reflected!"
+                      : spin
+                        ? spin + "% spin"
+                        : "Out"}
                 </b>
               </div>
             );
@@ -245,9 +279,11 @@ function Field({
         ? knockedOut
           ? "Last spinning!"
           : "Time!"
-        : waiting
-          ? "Charging…"
-          : "Swipe to dash";
+        : guarding
+          ? "Shield up!"
+          : waiting
+            ? "Charging…"
+            : "Swipe to dash";
   const hint = launching
     ? locked
       ? "Waiting for the other tops"
@@ -262,7 +298,7 @@ function Field({
           ? "Hit a rival over the red rim!"
           : "Tap a rival or swipe in any direction.";
   return (
-    <section className={css.phone} style={{ color: COLORS[mine] }}>
+    <section className={css.phone} data-launch={launching} style={{ color: COLORS[mine] }}>
       <div className={css.label}>
         P{mine + 1} · {launching ? "Your top" : top.spin + "% spin"}
       </div>
@@ -291,9 +327,34 @@ function Field({
         {field}
       </button>
       {!launching && !out && !done && (
-        <div className={css.cooldown}>
-          <div style={{ width: Math.min(100, 100 * (1 - (top.nextDash - at) / DASH_MS)) + "%" }} />
-        </div>
+        <>
+          <div className={css.cooldown}>
+            <div
+              style={{ width: Math.min(100, 100 * (1 - (top.nextDash - at) / DASH_MS)) + "%" }}
+            />
+          </div>
+          <button
+            type="button"
+            className={css.guard}
+            disabled={!canGuard}
+            onPointerDown={(e) => {
+              if (e.button === 0 && e.isPrimary) send("guard");
+            }}
+            onClick={(e) => {
+              if (e.detail === 0) send("guard");
+            }}
+          >
+            <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+              <path
+                d="M3 6L16 2L29 6L28 16Q26 25 16 30Q6 25 4 16ZM16 6V25Q23 21 24 15L25 9Z"
+                fill="currentColor"
+                fillRule="evenodd"
+              />
+            </svg>
+            <b>{guarding ? "Blocking" : top.guardUntil ? "Counter spent" : "Counter"}</b>
+            <span>{top.guardUntil ? "Once per round" : "Reflect a rush"}</span>
+          </button>
+        </>
       )}
       <p data-danger={open && !out} className={css.hint}>
         {error || hint}

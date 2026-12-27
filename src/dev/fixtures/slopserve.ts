@@ -11,20 +11,25 @@ const rally = playShot(serve, 1, 0, 0);
 rally.teams[1].heat = 4;
 const smash = playShot(playShot(rally, 2, 1, 0), 3, 0, 0);
 const point = playShot(smash, 4, 0, LATE_MS);
+const duel = newMatch(players.slice(0, 2).map((p) => p.id));
+const attack = playShot(duel, 0, 1, 0);
+const read = playShot(attack, 1, 0, 0, 0);
 
-function scene(phase: string, match: typeof start, step = 0): Fixture {
+function scene(phase: string, match: typeof start, step = 0, id?: string): Fixture {
   const finished = phase === "FINAL";
   const status = finished ? "FINISHED" : phase === "LOBBY" ? "LOBBY" : "PLAYING";
   const duration =
     phase === "RALLY"
-      ? match.flightMs + contactWindow(step).late
+      ? match.flightMs + contactWindow(step, match).late
       : phase === "POINT"
         ? 2_400
         : 5_000;
-  const roster = players.map((p, index) => ({ ...p, score: match.teams[index % 2].points }));
+  const roster = players
+    .filter((p) => match.teams.some((team) => team.players.includes(p.id)))
+    .map((p, index) => ({ ...p, score: match.teams[index % 2].points }));
   return {
-    id: "slopserve-" + (phase === "RALLY" ? match.shot : phase).toLowerCase(),
-    label: phase === "RALLY" ? "Rally · " + match.shot : phase,
+    id: "slopserve-" + (id ?? (phase === "RALLY" ? match.shot : phase).toLowerCase()),
+    label: phase === "RALLY" ? "Rally · " + (id ?? match.shot) : phase,
     view: fixtureView(
       roster,
       {
@@ -38,7 +43,7 @@ function scene(phase: string, match: typeof start, step = 0): Fixture {
         phaseStartedAt: FIXTURE_NOW,
         phaseDeadline: status === "PLAYING" ? FIXTURE_NOW + duration : null,
       },
-      { kind: "SLOPSERVE", match },
+      { kind: "SLOPSERVE", match, prediction: null },
     ),
   };
 }
@@ -48,6 +53,8 @@ export const slopserveFixtures: Fixture[] = [
   scene("SERVE", start),
   scene("RALLY", rally, 2),
   scene("RALLY", smash, 4),
+  scene("RALLY", attack, 1, "predict"),
+  scene("RALLY", read, 2, "read"),
   scene("POINT", point, 4),
   scene("FINAL", point),
 ];

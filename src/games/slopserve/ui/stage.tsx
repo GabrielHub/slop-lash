@@ -6,96 +6,94 @@ import { useReducedAfterMount } from "@/room/moment/use-reduced";
 import { FULL_HEAT, GAME_POINT } from "../constants";
 import { champion, contactWindow, opposite, receiver, teamNames, type Side } from "../rally";
 import { Stadium } from "./stadium";
+import roster from "./players.webp";
 import s from "./serve.module.css";
 
 const colors = ["#ff8778", "#5dfff1"];
-const scale = [1.16, 0.86];
+const scale = [1.2, 0.84];
 const ground = [574, 242];
 const baseline = (side: number, lane: number) => 640 + (lane === 1 ? 1 : -1) * (side ? 157 : 295);
 
-/** Palm-sized characters with a mirrored racket hand, sun visors and high tops. */
+/** Each modeled player occupies two rows. The second row is a complete
+ * forehand from the contact frame back to the neutral stance. */
 function Athlete({
   side,
   lane,
+  slot,
   name,
   active,
   strike,
+  result,
+  rally,
 }: {
   side: number;
   lane: number;
+  slot: number;
   name: string;
   active: boolean;
   strike: boolean;
+  result: "won" | "lost" | null;
+  rally: boolean;
 }) {
+  const lastLane = useRef(lane);
+  const sprite = useRef<SVGGElement>(null);
+  const reduced = useReducedAfterMount();
+  useLayoutEffect(() => {
+    const running = lane !== lastLane.current;
+    lastLane.current = lane;
+    if (!sprite.current || reduced || (!running && !strike)) return;
+    const frame = (index: number) => ({ transform: "translateX(" + -256 * index + "px)" });
+    const poses = strike ? [0, 1, 2, 3, 4, 5, 6, 7] : [2, 3, 4, 5, 2, 3, 4, 5, 0];
+    const animation = sprite.current.animate(poses.map(frame), {
+      duration: strike ? 435 : 388,
+      easing: "steps(" + (poses.length - 1) + ",end)",
+    });
+    return () => animation.cancel();
+  }, [strike, lane, reduced]);
+
+  const row = (side * 2 + slot) * 2 + Number(strike);
+  const pose = result === "won" ? 6 : result === "lost" ? 7 : 0;
+  const short = Array.from(name);
   return (
     <g
       className={s.runner}
       style={{ transform: `translate(${baseline(side, lane)}px, ${ground[side]}px)` }}
     >
       <g transform={`scale(${scale[side]})`} color={colors[side]}>
-        <ellipse rx="53" ry="11" fill="#071931" opacity=".45" />
-        {active && <ellipse rx="58" ry="15" fill="none" stroke="#e3ff68" strokeWidth="4" />}
-        <g
-          transform={lane ? "scale(-1 1)" : undefined}
-          stroke="#0e1931"
-          strokeWidth="4"
-          strokeLinejoin="round"
-          strokeLinecap="round"
-        >
-          <path d="M-11-30 -24-21 -21-6H-9L-6-15 8-24 16-9 30-9 24-24 9-37Z" fill="#e49765" />
-          <path d="M-25-12 -34-8 -34-1H-8V-13ZM14-12 16-1H39L37-9 29-14Z" fill="#fff9db" />
-          <path d="M-21-45 -24-24H-5L-2-29 6-22H27L16-44Z" fill="#353372" />
-          <path d="M-19-62 -36-47 -37-35Q-34-28-26-34L-23-42 -13-45" fill="#ffc293" />
-          <path d="M-10-70 -30-58 -22-43 -17-47 -18-37H20L16-56 -1-72Z" fill="currentColor" />
-          <path d="M-15-47 11-55" stroke="#ffffe7" strokeWidth="5" />
-          <g className={strike ? s.swipe : undefined}>
-            <path d="M18-58 32-43 46-50" fill="none" strokeWidth="16" />
-            <path d="M18-58 32-43 46-50" stroke="#ffc293" strokeWidth="9" fill="none" />
-            <path d="M43-45 60-72" strokeWidth="8" />
-            <ellipse
-              transform="rotate(26 67 -82)"
-              cx="67"
-              cy="-82"
-              rx="15"
-              ry="21"
-              fill="#274b63"
-            />
-            <path
-              d="M59-92 77-81M55-84 73-73M57-74 69-99M65-67 78-93"
-              stroke="#cffeff"
-              strokeWidth="1.8"
-            />
-            <ellipse
-              transform="rotate(26 67 -82)"
-              cx="67"
-              cy="-82"
-              rx="15"
-              ry="21"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="4"
-            />
+        <ellipse rx="79" ry="20" fill="url(#footing)" />
+        <path d="M-44 0L-62 24 -47 25 -32 12 22 16 37 6 30 0Z" fill="#04233b" opacity=".23" />
+        {active && <ellipse rx="60" ry="13" fill="none" stroke="#dcff54" strokeWidth="3" />}
+        <g transform={lane ? "scale(-1 1)" : undefined}>
+          <g
+            className={
+              strike
+                ? s.strike
+                : result === "won"
+                  ? s.victory
+                  : active && rally
+                    ? s.anticipate
+                    : undefined
+            }
+          >
+            <g transform="translate(-128 -212)">
+              <g clipPath="url(#player-frame)">
+                <g transform={`translate(${-256 * pose} ${-256 * row})`}>
+                  <g ref={sprite}>
+                    <use href="#roster" />
+                  </g>
+                </g>
+              </g>
+            </g>
           </g>
-          <rect x="-21" y="-98" width="45" height="37" rx="16" fill="#ffbf89" />
-          {side === 1 ? (
-            <path d="M-19-85 21-85 19-74H6L3-81 1-74H-14Z" fill="#224778" />
-          ) : (
-            <path d="M-23-88H23L18-69 7-65 -17-67 -24-76Z" fill="#462849" />
+          {strike && (
+            <path className={s.slash} d="M99-63Q93-157-51-136Q82-142 99-63Z" fill="#fff6bc" />
           )}
-          <path d="M-26-88Q-25-113-4-112 18-114 25-93L36-92 38-86Z" fill="currentColor" />
-          <path d="M-18-96H18" stroke="#fff9db" strokeWidth="5" />
         </g>
         <g transform="translate(0 34)">
-          <rect
-            x="-83"
-            y="-16"
-            width="166"
-            height="32"
-            rx="8"
-            fill={active ? "#e3ff68" : "#11203f"}
-          />
-          <text y="7" fontSize="21" fontWeight="800" fill={active ? "#11203f" : "#fff"}>
-            {Array.from(name).length > 8 ? Array.from(name).slice(0, 7).join("") + "…" : name}
+          <path d="M-83-16H89L80 16H-91Z" fill={active ? "#dcff54" : "#06152d"} />
+          <path d="M-83-16H-76L-85 16H-92Z" fill="currentColor" />
+          <text y="7" fontSize="21" fontWeight="800" fill={active ? "#081b2e" : "#fff"}>
+            {short.length > 8 ? short.slice(0, 7).join("") + "…" : name}
           </text>
         </g>
       </g>
@@ -103,7 +101,8 @@ function Athlete({
   );
 }
 
-/** Project one server-timed shot over the net and bounce once before contact. */
+/** Bake a short trajectory once per shot. All trail particles share its keyframes,
+ * offset in time. No per-frame DOM writes or simulation during playback. */
 function Ball() {
   const { match } = useModeView("SLOPSERVE");
   const {
@@ -115,89 +114,124 @@ function Ball() {
   const reduced = useReducedAfterMount();
   const smash = shot === "smash";
   const flying = room.phase === "RALLY";
-  const nearLane = teams[0].lane;
-  const farLane = teams[1].lane;
+  const from = opposite(turn);
+  const x = (side: Side) => {
+    const lane = teams[side].lane;
+    return baseline(side, lane) + (lane ? -1 : 1) * scale[side] * 62;
+  };
+  const start = x(from);
+  const end = x(turn);
+  const hand = (side: Side) => ground[side] - scale[side] * 83;
+  const early = contactWindow(room.step, match).early;
 
   useLayoutEffect(() => {
     if (!group.current) return;
     const [shadow, target, ...trail] = Array.from(group.current.children);
-    const from = opposite(turn);
-    const x = (side: Side) => {
-      const lane = side === 0 ? nearLane : farLane;
-      return baseline(side, lane) + (lane ? -1 : 1) * scale[side] * 68;
-    };
-    const end = x(turn);
-    const hand = (side: Side) => ground[side] - scale[side] * 81;
-    const opensAt = flying ? 1 - contactWindow(room.step).early / flightMs : 1;
-    let frame: number;
-    const point = (progress: number) => {
-      // Finish the bounce before a legal return can launch the next shot.
-      // Ease into the strings over the last quarter of travel, leaving a
-      // little motion until the timing ring closes on perfect contact.
+    const opensAt = flying ? 1 - early / flightMs : 1;
+    const shift = (x: number, y: number) => `translate(${x}px,${y}px)`;
+    const ballFrames: Keyframe[] = [];
+    const shadowFrames: Keyframe[] = [];
+    const ringFrames: Keyframe[] = [];
+    for (let i = 0; i <= 64; i++) {
+      const progress = flying ? i / 64 : 1;
+      // Finish the bounce before the first legal reply. The shrinking timing
+      // ring continues to match the phone clock until perfect contact.
       const travel = Math.min(1, progress / opensAt);
       const approach = Math.max(0, (travel - 0.75) * 4);
       const eased = travel + 0.25 * approach ** 2 * (1 - approach);
       const p = 0.95 * eased + 0.05 * progress;
-      // Perspective compresses the far service box. Half a flight reaches the net.
       const depth = p / (p + (1 - p) * (turn === 0 ? 1.86 : 1 / 1.86));
-      const cx = x(from) + (end - x(from)) * depth;
+      const cx = start + (end - start) * depth;
       const y = ground[from] + (ground[turn] - ground[from]) * depth;
       const height =
         p < 0.75
-          ? (1 - p / 0.75) * (ground[from] - hand(from)) +
-            Math.sin((Math.PI * p) / 0.75) * (smash ? 77 : 115)
-          : (ground[turn] - hand(turn)) * Math.sin((p - 0.75) * Math.PI * 2);
-      return { cx, cy: y - height, y };
-    };
-    const draw = () => {
-      const time = Date.now() + clockOffsetMs - room.phaseStartedAt;
-      const progress = flying ? Math.max(0, Math.min(1, time / flightMs)) : 1;
-      const { cx, y } = point(progress);
-      shadow.setAttribute("transform", `translate(${cx} ${y})`);
-      target.setAttribute(
-        "transform",
-        `translate(${end} ${hand(turn)}) scale(${1 + (1 - progress) * 1.8})`,
-      );
-      trail.forEach((circle, index) => {
-        const p = point(Math.max(0, progress - (trail.length - index - 1) * 0.016));
-        circle.setAttribute("transform", `translate(${p.cx} ${p.cy})`);
+          ? (1 - p / 0.75) * scale[from] * 83 + Math.sin((Math.PI * p) / 0.75) * (smash ? 77 : 115)
+          : scale[turn] * 83 * Math.sin((p - 0.75) * Math.PI * 2);
+      ballFrames.push({ transform: shift(cx, y - height) });
+      shadowFrames.push({ transform: shift(cx, y), opacity: 0.64 - height * 0.002 });
+      ringFrames.push({
+        transform:
+          shift(end, ground[turn] - scale[turn] * 83) + ` scale(${1 + (1 - progress) * 1.8})`,
       });
-      if (progress < 1) frame = requestAnimationFrame(draw);
-    };
-    draw();
-    return () => cancelAnimationFrame(frame);
+      if (!flying) break;
+    }
+    const elapsed = Date.now() + clockOffsetMs - room.phaseStartedAt;
+    const timing: KeyframeAnimationOptions = { duration: flightMs, delay: -elapsed, fill: "both" };
+    const animations = [
+      shadow.animate(shadowFrames, timing),
+      target.animate(ringFrames, timing),
+      ...trail.map((particle, index) =>
+        particle.animate(ballFrames, {
+          ...timing,
+          delay: (trail.length - 1 - index) * 10 - elapsed,
+        }),
+      ),
+    ];
+    return () => animations.forEach((animation) => animation.cancel());
   }, [
     turn,
     flying,
     flightMs,
     room.phaseStartedAt,
-    room.step,
+    early,
     clockOffsetMs,
-    nearLane,
-    farLane,
+    start,
+    end,
+    from,
     smash,
     reduced,
   ]);
 
+  const tail = smash ? 21 : 13;
   return (
-    <g ref={group}>
-      <ellipse rx="14" ry="5" fill="#071931" opacity=".55" />
-      <circle r="22" stroke="#efff9b" strokeWidth="3" fill="none" />
-      {flying &&
-        !reduced &&
-        Array.from({ length: 11 }, (_, i) => (
-          <circle
-            key={i}
-            r={(5 + i) * (smash ? 1.45 : 1)}
-            opacity={i / 12}
-            fill={smash ? "#ff6438" : "#dfff52"}
-          />
-        ))}
-      <g className={s.ball} color={smash ? "#ff7a23" : "#defd35"}>
-        <circle r="15" stroke="#fffed9" strokeWidth="3" fill="currentColor" />
-        <path d="M-14-5Q-2-3-6 13M14 4Q3 2 6-13" fill="none" stroke="#fff" strokeWidth="3" />
+    <>
+      {flying && !reduced && (
+        <g key={room.phaseGeneration} transform={`translate(${start} ${hand(from)})`}>
+          <g className={s.impact} color={smash ? "#ffb644" : "#efff94"}>
+            <circle r="31" stroke="currentColor" strokeWidth="3" fill="none" />
+            {Array.from({ length: 11 }, (_, i) => (
+              <path
+                key={i}
+                d="M32 0L73-3 45 4Z"
+                transform={`rotate(${(i * 360) / 11}) scale(${i % 2 ? 1 : 0.73})`}
+                fill="currentColor"
+              />
+            ))}
+          </g>
+        </g>
+      )}
+      <g ref={group}>
+        <ellipse rx="16" ry="5" fill="#05142f" />
+        <circle r="23" stroke="#efff9b" strokeWidth="3" fill="none" />
+        {flying &&
+          !reduced &&
+          Array.from({ length: tail }, (_, i) => (
+            <circle
+              key={i}
+              r={(i + 1) * (smash ? 1.04 : 1.22)}
+              opacity={((i + 1) / tail) * 0.75}
+              fill={smash ? (i < 14 ? "#ff6132" : "#ffc13a") : "#dfff52"}
+            />
+          ))}
+        <g>
+          <circle r={smash ? 49 : 32} fill={smash ? "url(#fire)" : "url(#tennis-glow)"} />
+          <g className={flying ? s.spin : undefined} key={room.phaseGeneration}>
+            <circle
+              r="15"
+              stroke="#fffed9"
+              strokeWidth="2"
+              fill={smash ? "#fff5b2" : "url(#felt)"}
+            />
+            <path
+              d="M-14-5Q-2-3-6 13M14 4Q3 2 6-13"
+              fill="none"
+              stroke={smash ? "#ff8e31" : "#fff"}
+              strokeWidth="3"
+            />
+          </g>
+        </g>
       </g>
-    </g>
+    </>
   );
 }
 
@@ -208,17 +242,21 @@ export function Stage() {
   const final = room.status === "FINISHED";
   const point = room.phase === "POINT";
   const serving = room.phase === "SERVE";
+  const matchPoint = !point && !final && match.teams.some((team) => team.points === GAME_POINT - 1);
   const winner = final ? champion(match) : opposite(match.turn);
   const player = receiver(match);
   const name = byId(player)?.name ?? "";
   const hot = match.shot === "smash";
-  const label = serving
-    ? "Serve"
-    : hot
-      ? "Smash!"
-      : match.shot === "perfect"
-        ? "Perfect!"
-        : "Rally";
+  const label =
+    match.read && !serving
+      ? "Good read!"
+      : serving
+        ? "Serve"
+        : hot
+          ? "Smash!"
+          : match.shot === "perfect"
+            ? "Perfect!"
+            : "Rally";
   return (
     <main className={s.stage}>
       <svg
@@ -234,12 +272,39 @@ export function Stage() {
         }`}
       >
         <Stadium />
+        <defs>
+          <clipPath id="player-frame">
+            <rect width="256" height="256" />
+          </clipPath>
+          <image id="roster" href={roster.src} width="2048" height="2048" />
+          <radialGradient id="footing">
+            <stop stopColor="#031531" stopOpacity=".8" />
+            <stop offset="1" stopColor="#031531" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="fire">
+            <stop stopColor="#fff9a1" />
+            <stop offset=".48" stopColor="#ff632c" stopOpacity=".73" />
+            <stop offset="1" stopColor="#ff2d10" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="tennis-glow">
+            <stop stopColor="#ecff79" />
+            <stop offset="1" stopColor="#dfff4b" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="felt" cx=".3" cy=".2" r=".92">
+            <stop stopColor="#ffffba" />
+            <stop offset=".5" stopColor="#e0fc37" />
+            <stop offset="1" stopColor="#90c607" />
+          </radialGradient>
+        </defs>
         {[1, 0].map((side) => {
           const team = match.teams[side];
           return team.players.map((id, i) => (
             <Athlete
               key={id}
               side={side}
+              slot={i}
+              rally={room.phase === "RALLY"}
+              result={(final || point) && winner >= 0 ? (side === winner ? "won" : "lost") : null}
               lane={team.players.length === 1 ? team.lane : i}
               name={byId(id)?.name ?? ""}
               active={!final && !point && player === id}
@@ -261,10 +326,10 @@ export function Stage() {
           </g>
         )}
         {match.teams.map((team, side) => (
-          <g key={side} transform={`translate(${side ? 917 : 363} 37)`} color={colors[side]}>
+          <g key={side} transform={`translate(${side ? 980 : 300} 27)`} color={colors[side]}>
             <path
               d="M-133 0H153L126 75H-155Z"
-              fill="#101f42"
+              fill="url(#score-panel)"
               stroke="currentColor"
               strokeWidth="4"
             />
@@ -293,13 +358,21 @@ export function Stage() {
             ))}
           </g>
         ))}
-        <g transform="translate(640 84)">
-          <text fill="#fff" fontSize="29" fontStyle="italic" fontWeight="900">
-            FIRST TO {GAME_POINT}
+        <g transform="translate(640 87)">
+          <text
+            fill="#fff"
+            stroke="#081832"
+            strokeWidth="5"
+            paintOrder="stroke"
+            fontSize="29"
+            fontStyle="italic"
+            fontWeight="900"
+          >
+            {matchPoint ? "MATCH POINT" : `FIRST TO ${GAME_POINT}`}
           </text>
         </g>
         {final || point ? (
-          <g transform="translate(640 358)">
+          <g transform="translate(640 337) scale(.74)">
             <g className={s.result}>
               <path
                 d="M-334-62H365L329 66H-378Z"

@@ -15,6 +15,8 @@ const match = v.object({
   turn: lane,
   shot: v.union(v.literal("serve"), v.literal("drive"), v.literal("perfect"), v.literal("smash")),
   flightMs: v.number(),
+  read: v.boolean(),
+  replayed: v.boolean(),
   miss: v.union(v.null(), v.literal("early"), v.literal("late")),
   longest: v.number(),
 });
@@ -25,5 +27,6 @@ export const slopserveTables = {
     gameId: v.id("games"),
     match,
     swing: v.optional(v.object({ aim: lane, at: v.number() })),
+    prediction: v.optional(v.object({ player: v.id("players"), lane })),
   }).index("by_gameId", ["gameId"]),
 };

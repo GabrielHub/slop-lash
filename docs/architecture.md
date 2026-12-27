@@ -191,7 +191,7 @@ its own palette, so one component renders in each game's colors.
 
 Each tutorial draws its scene from the playhead `t`, so every screen in a
 room shows the same frame. SlopLash, MatchSlop, QuizSlop and SlopFight have
-narration. SlopServe and SlopSpin teach gestures through captioned animations
+narration. SlopServe, SlopSpin and SlopHaul teach controls through captioned animations
 and sound effects. Their `timing.ts` files use `arcadeLesson` to time each
 caption and supply the same duration to the player and the room engine.
 
@@ -284,14 +284,22 @@ subscribes to the counters, which are copied into the fight record on close.
 SlopServe turns a tap or a local motion event into a single aimed swing.
 The phone keeps its motion listener across rallies with `controllerSceneKey`.
 Convex checks the room, phase generation, receiving player and contact time.
-The screen animates the flight from the server clock. Sensor samples stay
-on the phone.
+The defending player can predict the next lane once per flight. Convex
+resolves the guess when the next swing lands. The screen animates the
+flight from the server clock. Sensor samples stay on the phone.
 
 SlopSpin keeps launch vectors private until the battle. Each screen replays
 the same fixed-step simulation from those vectors and the server-timed moves
-in `slopspin/play.events`. A dash invalidates the previous knockout prediction.
+in `slopspin/play.events`. A dash or counter invalidates the previous knockout prediction.
 The server resolves the battle and scores the round without writing per-frame
 positions or accepting scores from clients.
+
+SlopHaul splits the crew and scores from the moving rig. Each phone sends
+changes in cable direction and renews a held pull before it expires. The
+stage and phones replay `slophaul/play.rig` from the latest checkpoint in
+20 ms steps. When a delivery is projected, the server schedules a check,
+replays the latest inputs and advances through the engine only if the load
+has settled. The phase deadline resolves any remaining load.
 
 SlopLash voting reactions and QuizSlop reveal reactions each have two small live
 queries. The stage's effects read everyone's reactions as anonymous emoji events

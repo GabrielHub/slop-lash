@@ -2,7 +2,7 @@ import { ConvexError } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import type { GameMode } from "../engine";
-import { LATE_MS, MAX_PLAYERS, MIN_PLAYERS } from "../../src/games/slopserve/constants";
+import { MAX_PLAYERS, MIN_PLAYERS } from "../../src/games/slopserve/constants";
 import {
   champion,
   contactWindow,
@@ -38,17 +38,34 @@ export const slopserveMode: GameMode = {
   },
 
   async next(ctx, game, reason) {
-    const { _id, match, swing } = await court(ctx, game._id);
+    const { _id, match, swing, prediction } = await court(ctx, game._id);
     if (champion(match) >= 0) return "FINISH";
-    // A host can replay an interrupted rally, never award the point.
-    if (game.phase === "POINT" || (game.phase === "RALLY" && reason === "host")) {
-      await ctx.db.patch("slopServeMatches", _id, { match: nextServe(match), swing: undefined });
+    const replay = game.phase === "RALLY" && reason === "host";
+    if (replay && match.replayed) throw new ConvexError("This point was already replayed.");
+    if (game.phase === "POINT" || replay) {
+      await ctx.db.patch("slopServeMatches", _id, {
+        match: nextServe(match, replay),
+        swing: undefined,
+        prediction: undefined,
+      });
       return { phase: "SERVE", seconds: 5 };
     }
     // If the server is away, auto-serve down the line. An unanswered return is a miss.
-    const offset = swing ? swing.at - game.phaseStartedAt - match.flightMs : LATE_MS;
-    const next = playShot(match, game.step, swing?.aim ?? match.teams[match.turn].lane, offset);
-    await ctx.db.patch("slopServeMatches", _id, { match: next, swing: undefined });
+    const offset = swing
+      ? swing.at - game.phaseStartedAt - match.flightMs
+      : contactWindow(game.step, match).late;
+    const next = playShot(
+      match,
+      game.step,
+      swing?.aim ?? match.teams[match.turn].lane,
+      offset,
+      prediction?.lane,
+    );
+    await ctx.db.patch("slopServeMatches", _id, {
+      match: next,
+      swing: undefined,
+      prediction: undefined,
+    });
     if (next.miss) {
       const winners = next.teams[opposite(match.turn)];
       for (const id of winners.players)
@@ -56,7 +73,11 @@ export const slopserveMode: GameMode = {
       return { phase: "POINT", seconds: 2.4, step: game.step };
     }
     const step = game.step + 1;
-    return { phase: "RALLY", seconds: (next.flightMs + contactWindow(step).late) / 1_000, step };
+    return {
+      phase: "RALLY",
+      seconds: (next.flightMs + contactWindow(step, next).late) / 1_000,
+      step,
+    };
   },
 
   async onPlayerRemoved(ctx, game, player) {
@@ -72,6 +93,6 @@ export const slopserveMode: GameMode = {
       side.players.push(moved);
       await ctx.db.patch("players", moved, { score: side.points });
     }
-    await ctx.db.patch("slopServeMatches", _id, { match });
+    await ctx.db.patch("slopServeMatches", _id, { match, prediction: undefined });
   },
 };

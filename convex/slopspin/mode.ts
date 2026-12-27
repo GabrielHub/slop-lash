@@ -14,6 +14,7 @@ import {
   outcome,
   startBattle,
   STEP_MS,
+  type Battle,
   type Input,
 } from "../../src/games/slopspin/battle";
 
@@ -41,15 +42,16 @@ export function eventTime(game: Doc<"games">) {
   return Math.max(1, Math.ceil((Date.now() - game.phaseStartedAt) / STEP_MS)) * STEP_MS;
 }
 
-// End a knockout promptly without a server simulation loop. Each dash can
+// End a knockout promptly without a server simulation loop. Each move can
 // change the prediction. The scheduled check guards the exact event count.
 async function predictKnockout(
   ctx: MutationCtx,
   game: Doc<"games">,
-  round: Doc<"slopSpinRounds">,
+  battle: Battle,
   events: Input[],
 ) {
-  const battle = advanceBattle(startBattle(round.launches, game.round), events, BATTLE_MS);
+  // Resume from the exact frame that validated this input.
+  advanceBattle(battle, events, BATTLE_MS);
   if (battle.at + 700 < BATTLE_MS) {
     await ctx.scheduler.runAt(
       game.phaseStartedAt + battle.at + 700,
@@ -66,13 +68,13 @@ async function predictKnockout(
 export async function appendInput(
   ctx: MutationCtx,
   game: Doc<"games">,
-  round: Doc<"slopSpinRounds">,
+  battle: Battle,
   inputs: Doc<"slopSpinInputs">,
   event: Input,
 ) {
   const events = [...inputs.events, event];
   await ctx.db.patch("slopSpinInputs", inputs._id, { events });
-  await predictKnockout(ctx, game, round, events);
+  await predictKnockout(ctx, game, battle, events);
 }
 
 function reset(count: number) {
@@ -107,14 +109,18 @@ export const slopspinMode: GameMode = {
       });
     } else {
       // Retire at the kick, preserving every collision that already happened.
-      await appendInput(ctx, game, round, inputs, { seat, at: eventTime(game), dash: null });
+      await appendInput(ctx, game, startBattle(round.launches, game.round), inputs, {
+        seat,
+        at: eventTime(game),
+        dash: null,
+      });
     }
   },
 
   async onEnter(ctx, game) {
     if (game.phase !== "BATTLE") return;
     const round = await roundRow(ctx, game._id);
-    if (round) await predictKnockout(ctx, game, round, []);
+    if (round) await predictKnockout(ctx, game, startBattle(round.launches, game.round), []);
   },
 
   async next(ctx, game, reason) {

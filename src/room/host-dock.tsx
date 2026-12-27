@@ -150,7 +150,7 @@ export function HostDock({ placement }: { placement: "stage" | "docked" }) {
       void playAgain();
       return;
     }
-    if (!playing) return;
+    if (!playing || !advance) return;
     if (event.key === "Enter" && hostClocked) {
       event.preventDefault();
       if (!cardShowing) void skip();
@@ -285,7 +285,7 @@ export function HostDock({ placement }: { placement: "stage" | "docked" }) {
                 {advance} ▸
               </button>
             ) : (
-              !hostClocked && (
+              !hostClocked && advance && (
                 <DockButton
                   label={armed === "skip" ? "Press again to skip" : advance}
                   armed={armed === "skip"}

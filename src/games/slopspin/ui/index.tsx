@@ -8,26 +8,9 @@ import type { GameUi } from "@/room/game-ui";
 import { useMoment } from "@/room/moment";
 import { tutorial } from "../tutorial/entry";
 import { Arena } from "./arena";
-import { COLORS, drawTop } from "./draw";
+import { COLORS } from "./draw";
+import { TopIcon } from "./top-icon";
 import css from "./spin.module.css";
-
-function TopIcon({ seat }: { seat: number }) {
-  return (
-    <canvas
-      width={180}
-      height={180}
-      className={css.number}
-      aria-label={"Top " + (seat + 1)}
-      ref={(node) => {
-        const ctx = node?.getContext("2d");
-        if (!ctx) return;
-        ctx.setTransform(0.6, 0, 0, 0.6, 90, 90);
-        ctx.clearRect(-150, -150, 300, 300);
-        drawTop(ctx, seat, 0, false);
-      }}
-    />
-  );
-}
 
 function Scoreboard({ phone }: { phone: boolean }) {
   const {
@@ -35,7 +18,10 @@ function Scoreboard({ phone }: { phone: boolean }) {
   } = useRoom();
   const { seats, winners, spin } = useModeView("SLOPSPIN");
   const final = room.status === "FINISHED";
-  const ranks = rankBy(players, (p) => (final ? p.score : spin[seats.indexOf(p.id)]));
+  const ranks = rankBy(players, (p) => {
+    const seat = seats.indexOf(p.id);
+    return final ? p.score : spin[seat] + (winners.includes(seat) ? 1 : 0);
+  });
   const champions = ranks.filter(({ player, rank }) =>
     final ? rank === 1 && player.score > 0 : winners.includes(seats.indexOf(player.id)),
   );
@@ -56,6 +42,11 @@ function Scoreboard({ phone }: { phone: boolean }) {
 
   return (
     <section className={css.results}>
+      {winner && !phone && (
+        <div className={css.trophy} aria-hidden="true">
+          <TopIcon seat={seats.indexOf(winner.id)} />
+        </div>
+      )}
       <span className={css.label}>
         {final ? "Final standings" : "Round " + room.round + " result"}
       </span>
@@ -78,7 +69,7 @@ function Scoreboard({ phone }: { phone: boolean }) {
             <li key={player.id} style={{ color: COLORS[seat] }}>
               <TopIcon seat={seat} />
               <b className={css.name}>{player.name}</b>
-              {!final && <span>{spin[seat]}%</span>}
+              {!final && <span>{winners.includes(seat) ? "+1" : spin[seat] + "%"}</span>}
               <strong>
                 {player.score} {player.score === 1 ? "win" : "wins"}
               </strong>

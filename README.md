@@ -15,6 +15,7 @@ room code.
 | SlopFight | 2-4     | Draw a fighter, back a winner and tap along with the big hits.         |
 | SlopServe | 2-4     | Time your swing and build Heat for a smash. First team to five wins.   |
 | SlopSpin  | 2-4     | Launch a spinning top and dash into rivals over five rounds.           |
+| SlopHaul  | 2-4     | Work the crane together to land three ridiculous loads in the dock.    |
 
 Player limits come from each game's constants in `src/games/`. AI players are
 available in SlopLash and MatchSlop. In SlopFight, house champions fill the
@@ -27,12 +28,24 @@ specs. Each game has a skippable tutorial at `/how-to-play/<game>`.
 In **SlopServe**, enable motion in the lobby or during play on a supported
 phone over HTTPS. Hold the phone securely and use a small wrist flick when
 the rings meet. Tap the pad for the same shot without motion. Auto aim
-alternates lanes. Tap a lane once to lock it or again to release it.
+alternates lanes. Tap a lane once to lock it or again to release it. While
+the ball travels away, guess the lane of the next return. A correct read
+adds 240 ms of flight time, widens the return window and adds Heat on a
+successful return. An unread smash has a tighter window. In doubles the
+partner who didn't hit the ball calls the guess. A host can replay an
+interrupted rally once per point.
 
 In **SlopSpin**, swipe farther to launch with more spin. Swipe to dash or
-tap a target when the dash recharges. A rival's hit can knock you out over
+tap a target when the dash recharges. Use Counter once per round to brake
+and deflect an incoming hit. A rival's hit can knock you out over
 the red rim in the last five seconds. The last top spinning wins, or the
 highest remaining spin at the bell. Tied leaders share the round.
+
+In **SlopHaul**, each player controls one cable. Hold Pull or Ease out to
+move in the direction of the arrow, then release together to brake. Settle
+the cargo inside the green ring for 0.8 seconds. Each load has a 30-second
+limit and earns the crew 100 points, plus five per full second left and
+50 more for avoiding collisions.
 
 ### Free Play
 

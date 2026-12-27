@@ -7,7 +7,10 @@ export const { script, timing } = arcadeLesson([
     chapter: "Court",
     say: `Coral against Aqua. First team to ${GAME_POINT} points wins.`,
   },
-  { id: "aim", say: "Auto aim changes sides. Tap a lane to lock your aim, then tap again for auto." },
+  {
+    id: "aim",
+    say: "Auto aim changes sides. Tap a lane to lock your aim, then tap again for auto.",
+  },
   {
     id: "swing",
     chapter: "Swing",
@@ -21,6 +24,10 @@ export const { script, timing } = arcadeLesson([
     id: "lanes",
     chapter: "Smash",
     say: "In doubles, only the player in the target lane can return the ball.",
+  },
+  {
+    id: "read",
+    say: "See Read the return? Guess the lane before your rival hits for more time and bonus Heat.",
   },
   {
     id: "heat",

@@ -14,6 +14,7 @@ const labels: Record<string, string[]> = {
   swing: ["TAP OR", "FLICK"],
   timing: ["TIME", "IT!"],
   lanes: ["YOUR", "LANE"],
+  read: ["READ THE", "RETURN"],
   heat: ["HEAT", "UP!"],
 };
 
@@ -75,7 +76,7 @@ function Court({ t, id = "spot", elapsed = t }: { t: number; id?: string; elapse
   const contact = time - 1.25;
   const distance = Math.abs(contact) / 1.25;
   const right = elapsed < 2.5;
-  const aim = id === "aim" || id === "lanes";
+  const aim = id === "aim" || id === "lanes" || id === "read";
   const target = aim ? (right ? 1710 : 1210) : 1460;
   const x = 1460 + (target - 1460) * (1 - distance);
   const y = 690 - distance * 435 - Math.sin(distance * Math.PI) * 95;
@@ -168,5 +169,5 @@ function Lesson() {
 export const spot: PreviewSpot = { Scene: Preview, duration: 12, poster: 0.25 };
 export const scene: TutorialScene = {
   Scene: Lesson,
-  sounds: (cues) => moveSounds(cues, ["swing", "timing", "lanes", "heat"]),
+  sounds: (cues) => moveSounds(cues, ["swing", "timing", "lanes", "read", "heat"]),
 };

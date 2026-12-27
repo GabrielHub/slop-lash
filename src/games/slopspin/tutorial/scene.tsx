@@ -13,6 +13,7 @@ const labels: Record<string, string[]> = {
   launch: ["SWIPE", "FAR"],
   dash: ["DASH", "& HIT"],
   bank: ["BANK", "SHOT"],
+  counter: ["COUNTER", "ONCE"],
   rim: ["RING", "OUT!"],
   win: ["MOST", "SPIN"],
 };
@@ -81,6 +82,7 @@ function Arena({ t, id = "spot", elapsed = t }: { t: number; id?: string; elapse
   const out = id === "rim" ? progress(time, 1.25, 0.48, ease.out) : 0;
   const hero = poster || id === "tops";
   const bank = id === "bank";
+  const counter = id === "counter";
   const launch = id === "launch";
   const swipe = id === "dash" || launch;
   const line = id === "rim" ? fire : "#7662ff";
@@ -122,20 +124,31 @@ function Arena({ t, id = "spot", elapsed = t }: { t: number; id?: string; elapse
       ) : (
         <>
           <Top
-            x={1525 + meet * 112 + out * 480}
-            y={443 - meet * 78 - out * 230}
+            x={1525 + meet * (counter ? 218 : 112) + out * 480}
+            y={443 - meet * (counter ? 130 : 78) - out * 230}
             angle={-t * 432}
             color={fire}
             scale={0.78}
             tilt={out * 65}
           />
           <Top
-            x={1295 - meet * (bank ? rail : 95)}
-            y={609 + meet * (bank ? -91 : 112)}
+            x={counter ? 1295 : 1295 - meet * (bank ? rail : 95)}
+            y={counter ? 609 : 609 + meet * (bank ? -91 : 112)}
             angle={t * 720}
             color={ice}
             scale={0.78}
           />
+          {counter && time > 1 && time < 1.52 && (
+            <ellipse
+              cx="1295"
+              cy="610"
+              rx="196"
+              ry="153"
+              fill="#61f5ff44"
+              stroke={ice}
+              strokeWidth="12"
+            />
+          )}
           <Flash x={1410} y={520} time={impact} />
           {(swipe || bank) && <Gesture time={time} kind={swipe ? "swipe" : "aim"} />}
           {id === "win" &&
@@ -177,5 +190,5 @@ function Lesson() {
 export const spot: PreviewSpot = { Scene: Preview, duration: 10, poster: 1.36 };
 export const scene: TutorialScene = {
   Scene: Lesson,
-  sounds: (cues) => moveSounds(cues, ["launch", "dash", "bank", "rim"]),
+  sounds: (cues) => moveSounds(cues, ["launch", "dash", "bank", "counter", "rim"]),
 };

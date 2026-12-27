@@ -76,6 +76,54 @@ test("only the assigned partner can hit and a stale shot cannot steal the next r
   expect(receiver((await read()).match)).toBe(players[1].id);
 });
 
+test("only the off-ball partner can predict, privately and once, before a return", async () => {
+  const { t, host, seats, read, swing } = await start(["Alex", "Bo", "Cam"]);
+  vi.setSystemTime((await read()).room.phaseStartedAt + OPENING_MS + 100);
+  await swing(0, 1);
+  const { room, match } = await read();
+  const predict = (seat: number, aim: Side) =>
+    t.mutation(api.slopserve.play.read, {
+      capability: seats[seat],
+      gameId: room.id,
+      phaseGeneration: room.phaseGeneration,
+      aim,
+    });
+  await predict(0, 1);
+  await predict(3, 1);
+  await predict(2, 0);
+  await predict(2, 1);
+  expect((await view(t, seats[2])).mode).toMatchObject({ prediction: 0 });
+  expect((await view(t, seats[3])).mode).toMatchObject({ prediction: null });
+  expect((await t.query(api.views.watch, { roomCode: host.roomCode })).mode).toMatchObject({
+    prediction: null,
+  });
+  vi.setSystemTime(room.phaseStartedAt + match.flightMs);
+  await swing(3, 0);
+  const next = await read();
+  expect(next.match.read).toBe(true);
+  expect((await view(t, seats[2])).mode).toMatchObject({ prediction: null });
+  vi.setSystemTime(next.room.phaseStartedAt + next.match.flightMs);
+  await swing(0, 0);
+  expect((await read()).match.teams[0].heat).toBe(3);
+});
+
+test("the host can replay an interrupted rally only once per point", async () => {
+  const { t, host, read, expire } = await start(["Alex"]);
+  const replay = async () =>
+    t.mutation(api.engine.advanceByHost, {
+      capability: host.capability,
+      expectedPhaseGeneration: (await read()).room.phaseGeneration,
+    });
+  await expire();
+  await replay();
+  expect((await read()).room.phase).toBe("SERVE");
+  await expire();
+  await expect(replay()).rejects.toThrow("already replayed");
+  await expire();
+  await expire();
+  expect((await read()).match.replayed).toBe(false);
+});
+
 test("losing the solo player in 2v1 keeps both sides playable", async () => {
   const { t, host, read, swing } = await start(["Alex", "Bo"]);
   const { players } = await read();

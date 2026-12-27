@@ -24,15 +24,54 @@ test("a phone joining late and an irregular animation loop replay the referee's 
   expect(live.tops[3].spin).toBe(0);
 });
 
-test("a dash into a resting rival transfers momentum and does more damage to the target", () => {
+function closeDuel() {
   const duel = startBattle([up, down], 1);
   duel.at = 1000;
   Object.assign(duel.tops[0], { y: RADIUS + 10, vy: 0 });
   Object.assign(duel.tops[1], { y: -RADIUS - 10, vy: 0 });
+  return duel;
+}
+
+test("a dash into a resting rival transfers momentum and does more damage to the target", () => {
+  const duel = closeDuel();
   advanceBattle(duel, [{ seat: 0, at: 1020, dash: up }], 1020);
   expect(duel.tops[1].vy).toBeLessThan(duel.tops[0].vy);
+  expect(duel.tops[0].spin).toBe(100);
   expect(duel.tops[1].spin).toBeLessThan(duel.tops[0].spin);
   expect(outcome(duel).winners).toEqual([0]);
+});
+
+test("a timely counter reflects the incoming dash, even while recharging", () => {
+  const duel = closeDuel();
+  duel.tops[1].nextDash = 1800;
+  advanceBattle(
+    duel,
+    [
+      { seat: 0, at: 1020, dash: up },
+      { seat: 1, at: 1020, dash: "guard" },
+    ],
+    1020,
+  );
+  expect(duel.tops[0].vy).toBeGreaterThan(0);
+  expect(duel.tops[0].spin).toBeLessThan(100);
+  expect(duel.tops[1]).toMatchObject({ spin: 100, nextDash: 1800 });
+  expect(duel.impacts.at(-1)).toMatchObject({ seat: 1, kind: "counter" });
+});
+
+test("the final two tops in a double knockout share a point, earlier eliminations do not", () => {
+  const duel = closeDuel();
+  duel.tops[0].spin = duel.tops[1].spin = 4;
+  duel.tops.push({ ...duel.tops[0], spin: 0 });
+  duel.impacts.push({ seat: 2, kind: "out", at: 980, x: 0, y: 550 });
+  advanceBattle(
+    duel,
+    [
+      { seat: 0, at: 1020, dash: up },
+      { seat: 1, at: 1020, dash: down },
+    ],
+    1020,
+  );
+  expect(outcome(duel)).toEqual({ spin: [0, 0, 0], winners: [0, 1] });
 });
 
 test("only a rival's recent hit can break the red rim, so a bank shot is still safe", () => {

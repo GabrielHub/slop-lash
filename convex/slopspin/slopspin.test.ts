@@ -1,15 +1,10 @@
-/// <reference types="vite/client" />
 // @vitest-environment edge-runtime
 
-import presenceTest from "@convex-dev/presence/test";
-import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "../_generated/api";
-import schema from "../schema";
+import { setup as createBackend } from "../test.harness";
 import { BATTLE_MS, TOTAL_ROUNDS } from "../../src/games/slopspin/constants";
 import { advanceBattle, outcome, startBattle } from "../../src/games/slopspin/battle";
-
-const modules = import.meta.glob("/convex/**/*.ts");
 
 beforeEach(() => {
   vi.stubEnv("HOST_SECRET", "secret");
@@ -22,8 +17,7 @@ afterEach(() => {
 });
 
 async function setup() {
-  const t = convexTest(schema, modules);
-  presenceTest.register(t);
+  const t = createBackend();
   const { roomCode, capability } = await t.action(api.rooms.create, {
     gameType: "SLOPSPIN",
     hostName: "Blue",
@@ -51,6 +45,7 @@ test("private launches, rate-limited dashes and generation guards agree with the
   const { t, capability, guest, view, launch, roomCode } = await setup();
   const { steer, events } = api.slopspin.play;
   await expect(t.mutation(steer, { ...launch, aim: { x: 2, y: 0 } })).rejects.toThrow("Swipe");
+  await t.mutation(steer, { ...launch, aim: "guard" });
   await t.mutation(steer, launch);
   await t.mutation(steer, { ...launch, aim: { x: 1, y: 0 } });
   expect((await view()).mode.launches).toEqual([launch.aim, null]);
@@ -70,9 +65,16 @@ test("private launches, rate-limited dashes and generation guards agree with the
   await t.mutation(steer, dash);
   vi.setSystemTime(Date.now() + 400);
   await t.mutation(steer, dash);
+  const counter = { ...dash, aim: "guard" as const };
+  await t.mutation(steer, counter);
+  vi.setSystemTime(Date.now() + 1500);
+  await t.mutation(steer, counter);
   expect(await t.query(events, { ...feed, roomCode: "WRONG" })).toEqual([]);
   const inputs = await t.query(events, feed);
-  expect(inputs).toEqual([{ seat: 0, at: 860, dash: dash.aim }]);
+  expect(inputs).toEqual([
+    { seat: 0, at: 860, dash: dash.aim },
+    { seat: 0, at: 1260, dash: "guard" },
+  ]);
   await t.mutation(internal.slopspin.play.knockout, {
     gameId: launch.gameId,
     generation: feed.generation,

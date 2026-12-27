@@ -224,6 +224,7 @@ function HostRows({ onDone }: { onDone: () => void }) {
   const [showPlayers, setShowPlayers] = useState(false);
   const playing = room.status === "PLAYING";
   const Extras = ui.HostExtras;
+  const advance = playing && ui.advanceLabel(view);
 
   return (
     <>
@@ -233,7 +234,7 @@ function HostRows({ onDone }: { onDone: () => void }) {
       <div className="px-5">
         <ErrorBanner error={error} className="mb-2" />
       </div>
-      {playing && (
+      {advance && (
         <button
           type="button"
           disabled={pending}
@@ -241,7 +242,7 @@ function HostRows({ onDone }: { onDone: () => void }) {
           className={`${ROW} ${armed === "skip" ? ROW_TONE.armed : ROW_TONE.plain}`}
         >
           <SkipIcon />
-          {armed === "skip" ? "Tap again to skip" : ui.advanceLabel(view)}
+          {armed === "skip" ? "Tap again to skip" : advance}
         </button>
       )}
       {Extras && <Extras onDone={onDone} />}

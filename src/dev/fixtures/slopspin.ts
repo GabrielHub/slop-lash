@@ -16,6 +16,7 @@ const launches = [
 const events: Input[] = [
   { seat: 1, at: 640, dash: { x: -1, y: 0 } },
   { seat: 2, at: 1000, dash: { x: 0, y: 1 } },
+  { seat: 2, at: 1500, dash: "guard" },
   { seat: 3, at: 1600, dash: { x: -0.7, y: 0.7 } },
   { seat: 0, at: 2000, dash: { x: 0.7, y: -0.7 } },
   { seat: 1, at: 3600, dash: { x: 0, y: -1 } },

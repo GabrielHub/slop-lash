@@ -46,8 +46,11 @@ export const slopserveUi: GameUi = {
   playsOwnPhaseCue: () => true,
   ownsStageClock: () => true,
   phaseLabel: ({ room }) => (room.phase === "RALLY" ? `Rally ×${room.step}` : room.phase),
-  advanceLabel: ({ room }) =>
-    room.phase === "RALLY" ? "Replay point" : room.phase === "SERVE" ? "Auto-serve" : "Continue",
+  advanceLabel: ({ room, mode }) => {
+    if (room.phase === "RALLY")
+      return mode.kind === "SLOPSERVE" && mode.match.replayed ? null : "Replay point";
+    return room.phase === "SERVE" ? "Auto-serve" : "Continue";
+  },
   titleCard: ({ room, mode }) =>
     room.phase === "SERVE" &&
     mode.kind === "SLOPSERVE" &&

@@ -15,6 +15,11 @@ export const { script, timing } = arcadeLesson([
   },
   { id: "bank", say: "You can also tap to aim. Bank off the wall and hit from the side." },
   {
+    id: "counter",
+    chapter: "Counter",
+    say: "Tap Counter just before a hit to bounce a rival back. You get one per round.",
+  },
+  {
     id: "rim",
     chapter: "Ring out",
     say: "The rim turns red for the last five seconds. Knock a rival over it for a ring-out.",

@@ -73,7 +73,7 @@ export interface GameUi extends Pick<GameMeta, "name" | "tagline"> {
   /** A short name for the current phase, e.g. "Voting 3/5". */
   phaseLabel(view: RoomView): string;
   /** What the host's skip control says in the current phase: where it goes, not what it ends. */
-  advanceLabel(view: RoomView): string;
+  advanceLabel(view: RoomView): string | null;
   /**
    * Groups phases that share one stage layout, so it stays mounted (and
    * animates in place) across them. Defaults to one scene per

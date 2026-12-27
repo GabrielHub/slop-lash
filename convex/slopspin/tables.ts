@@ -2,6 +2,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 export const vector = v.object({ x: v.number(), y: v.number() });
+export const move = v.union(vector, v.literal("guard"));
 
 export const slopspinTables = {
   // Both rows are reused across rounds. The seat order is stable even after a kick.
@@ -13,15 +14,15 @@ export const slopspinTables = {
     winners: v.array(v.number()),
   }).index("by_gameId", ["gameId"]),
 
-  // Only the narrow arena feed subscribes to dashes. At most eight per seat
-  // in a twelve-second battle, plus one retirement per removed player.
+  // Only the arena feed subscribes to moves. At most eight dashes, one
+  // counter and one retirement per seat in a twelve-second battle.
   slopSpinInputs: defineTable({
     gameId: v.id("games"),
     events: v.array(
       v.object({
         seat: v.number(),
         at: v.number(),
-        dash: v.union(v.null(), vector),
+        dash: v.union(v.null(), move),
       }),
     ),
   }).index("by_gameId", ["gameId"]),
