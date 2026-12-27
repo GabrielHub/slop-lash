@@ -16,7 +16,7 @@ import { hostName, useHostActions, useTwoTap } from "./host-actions";
 import { Chevron, Sheet } from "./menu-sheet";
 import { useMoment } from "./moment";
 import { useStageKey } from "./host-dock";
-import { StageSoundButton, useSiteHost, useSiteOrigin } from "./stage-rail";
+import { StageControls, useSiteHost, useSiteOrigin } from "./stage-rail";
 
 /** The join sound and the leave sound, for the screen the room is watching. */
 export function usePlayerSounds(players: RoomPlayer[]) {
@@ -384,7 +384,7 @@ export function StageLobby({ docked = false }: { docked?: boolean }) {
 
   return (
     <main className="@container relative flex h-full min-h-0 flex-1 flex-col gap-[1.25rem] px-4 pb-[1.5rem] pt-[2rem] sm:px-[2.5rem]">
-      {!docked && <StageSoundButton className="absolute right-[1rem] top-[1rem]" />}
+      {!docked && <StageControls lobby />}
       {/* Two columns once the stage itself is wide enough (the docked stage is narrower than the window). */}
       <div className="grid min-h-0 flex-1 gap-[2.5rem] @6xl:grid-cols-[6fr_7fr] @6xl:grid-rows-[minmax(0,1fr)]">
         <section className="flex min-w-0 flex-col justify-center gap-[2rem]">

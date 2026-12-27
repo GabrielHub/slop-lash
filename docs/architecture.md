@@ -281,7 +281,8 @@ and pays 25 points per hit at the result. Attempts live on `slopFightHype`
 so they leave the replay and fighter sheets alone. Only the live stage
 subscribes to the counters, which are copied into the fight record on close.
 
-SlopServe turns a tap or a local motion event into a single aimed swing.
+SlopServe turns a tap, a drag and release or a local motion event into a
+single aimed swing. The TV cue and phone haptic share the contact window.
 The phone keeps its motion listener across rallies with `controllerSceneKey`.
 Convex checks the room, phase generation, receiving player and contact time.
 The defending player can predict the next lane once per flight. Convex
@@ -299,7 +300,10 @@ tracks Ult casts without pausing gameplay or shifting phone coordinates.
 SlopHaul splits the crew and scores from the moving rig. Each phone sends
 changes in cable direction and renews a held pull before it expires. The
 stage and phones replay `slophaul/play.rig` from the latest checkpoint in
-20 ms steps. When a delivery is projected, the server schedules a check,
+20 ms steps. Two active winches lift the load. The simulation checks the
+load's height for clearance and requires a grounded stop to score. The
+TV's suggested cable directions are advisory. When a delivery is
+projected, the server schedules a check,
 replays the latest inputs and advances through the engine only if the load
 has settled. The phase deadline resolves any remaining load.
 

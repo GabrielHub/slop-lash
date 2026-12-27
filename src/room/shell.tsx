@@ -21,7 +21,13 @@ import { SurfaceProvider } from "./moment/surface";
 import { useKeyboardAvoidance } from "./keyboard";
 import { CountdownPill, PhoneBar } from "./phone-bar";
 import { Scene } from "./scene";
-import { StageRail, StageSoundButton, useMuteKey, type StageVariant } from "./stage-rail";
+import {
+  StageControls,
+  StageRail,
+  StageSoundButton,
+  useStageShortcuts,
+  type StageVariant,
+} from "./stage-rail";
 import { TitleCard, TitleCardProvider, useStageTransitions } from "./title-card";
 import { PhoneTutorial, StageTutorial, useTutorialRun, useTutorialWarmup } from "./tutorial";
 
@@ -42,7 +48,7 @@ function useHtmlAttribute(name: string, value: string | null) {
 /**
  * The shared screen: the rail, then the current scene (or the lobby) with
  * title cards over it. Owns the room's phase sounds, since only a screen
- * with a stage should make them. On the TV, M mutes.
+ * with a stage should make them. On the TV, M mutes and F toggles fullscreen.
  *
  * A game that owns its lobby gets its Stage in LOBBY too, under one scene
  * from LOBBY into play. A game that hides the rail for a view keeps the
@@ -80,7 +86,7 @@ function StageColumn({
   const showRail = (!lobby || docked) && ui.chrome?.(view).stageRail !== false;
   // The shell's own lobby carries a mute button; anywhere else without the rail gets the corner one.
   const cornerMenu = !showRail && !shellLobby;
-  useMuteKey(variant === "stage");
+  useStageShortcuts(variant === "stage");
   const menu = docked ? (
     <MenuButton hostRows={false} className="hidden lg:grid" />
   ) : variant === "recap" ? (
@@ -121,7 +127,8 @@ function StageColumn({
         {tutorial && ownsLobby && (
           <StageTutorial run={tutorial} sound={live} keys={variant === "stage"} opaque />
         )}
-        {cornerMenu && (
+        {cornerMenu && variant === "stage" && <StageControls />}
+        {cornerMenu && variant !== "stage" && (
           <div className="absolute right-[1rem] top-[1rem] z-40 flex items-center">{menu}</div>
         )}
         <TitleCard card={card} onDone={dismiss} />

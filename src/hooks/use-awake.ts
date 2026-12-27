@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { GAMEPAD_INPUT_EVENT } from "@/lib/gamepad";
 
 /** True while the pointer, keyboard, wheel or a gamepad has been used in the last `ms`. */
-export function useAwake(ms: number) {
-  const [awake, setAwake] = useState(true);
+export function useAwake(ms: number, initiallyAwake = true) {
+  const [awake, setAwake] = useState(initiallyAwake);
   useEffect(() => {
     let timer = window.setTimeout(() => setAwake(false), ms);
     const wake = () => {

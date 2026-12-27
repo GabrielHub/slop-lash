@@ -25,9 +25,13 @@ host password.
 See the [QuizSlop](docs/quizslop-game-mode.md) and [SlopFight](docs/slopfight.md)
 specs. Each game has a skippable tutorial at `/how-to-play/<game>`.
 
+On the TV, use the lobby's fullscreen button or press **F**. Press **M**
+to mute. Move the pointer or tap the screen to reveal hidden controls.
+
 In **SlopServe**, enable motion in the lobby or during play on a supported
-phone over HTTPS. Hold the phone securely and use a small wrist flick when
-the rings meet. Tap the pad for the same shot without motion. Auto aim
+phone over HTTPS. Hold the phone securely and use a small wrist flick or
+tap when the TV calls for your swing. For a directed return, hold the pad
+early, drag left or right and release on the cue. Auto aim
 alternates lanes. Tap a lane once to lock it or again to release it. While
 the ball travels away, guess the lane of the next return. A correct read
 adds 240 ms of flight time, widens the return window and adds Heat on a
@@ -45,18 +49,21 @@ farther for more spin at launch. The physics simulation handles movement.
 | Skill  | Counter an incoming hit          | Burst pushes nearby tops away               |
 | Ult    | Comet chases one rival           | Vortex pulls rivals in and blasts them away |
 
-An Ult charges for six seconds and fires once per round. The TV follows
-the cast while the phones keep the whole arena in view. Knocked out with
-at least two rivals left? Tap the ring to plant a delayed Ghost Pulse. It
+The three lights under your name match the phone buttons. An Ult charges
+for six seconds and fires once per round. The TV follows the cast while
+the phones keep the whole arena in view. Knocked out with at least two
+rivals left? Drag to aim a Ghost Pulse and release to plant it. It
 pushes nearby tops without dealing damage. A missed launch sits out the
 round. The rim opens in the last five seconds. The last top spinning or
 the highest spin at the bell wins. Tied leaders share the point.
 
-In **SlopHaul**, each player controls one cable. Hold Pull or Ease out to
-move in the direction of the arrow, then release together to brake. Settle
-the cargo inside the green ring for 0.8 seconds. Each load has a 30-second
-limit and earns the crew 100 points, plus five per full second left and
-50 more for avoiding collisions.
+In **SlopHaul**, each player controls one cable. Hold Pull or Ease out
+to move along its arrow. Two active winches lift the load over bumpers.
+Watch the shadow and landing marker, then release together to brake and
+lower the cargo. Keep it on the green pad for 0.8 seconds. The TV suggests
+directions on the first load. On later loads, hints return after a bump
+or eight seconds. Each load has a 30-second limit and earns the crew 100
+points, plus five per full second left and 50 more for avoiding collisions.
 
 ### Free Play
 

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { SpeakerIcon, toggleSound, useAudioState } from "@/components/audio-controls";
@@ -13,6 +13,7 @@ import { useStageKey } from "./host-dock";
 import { FrozenRoom } from "./scene";
 import { recapPath } from "./session";
 import { useClientValue } from "@/hooks/use-hydrated";
+import { useAwake } from "@/hooks/use-awake";
 
 /** This site's host (e.g. "slop-lash.vercel.app"), empty during server rendering. */
 export function useSiteHost(): string {
@@ -26,11 +27,75 @@ export function useSiteOrigin(): string {
 
 export type StageVariant = "stage" | "docked" | "recap";
 
-/** M mutes and unmutes the TV, for anyone at the keyboard, host or not. A held key does nothing more. */
-export function useMuteKey(enabled: boolean) {
+async function toggleFullscreen() {
+  if (!document.fullscreenEnabled) return;
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    // A TV browser or embedding page can decline a fullscreen request.
+  }
+}
+
+export function useStageShortcuts(enabled: boolean) {
   useStageKey(enabled, (event) => {
     if (event.key === "m" || event.key === "M") void toggleSound();
+    if (event.key === "f" || event.key === "F") void toggleFullscreen();
   });
+}
+
+function subscribeFullscreen(update: () => void) {
+  document.addEventListener("fullscreenchange", update);
+  return () => document.removeEventListener("fullscreenchange", update);
+}
+
+/** Leave the TV clear for the game. The lobby always shows both controls. */
+export function StageControls({ lobby = false }: { lobby?: boolean }) {
+  const awake = useAwake(3000, false);
+  const supported = useClientValue(() => document.fullscreenEnabled, false);
+  const full = useSyncExternalStore(
+    subscribeFullscreen,
+    () => !!document.fullscreenElement,
+    () => false,
+  );
+  const label = full ? "Exit fullscreen (F)" : "Fullscreen (F)";
+  return (
+    <div
+      className={`absolute right-[1rem] top-[1rem] z-40 flex items-center rounded-full transition-opacity ${
+        lobby ? "" : "bg-surface/90 shadow-md"
+      } ${!lobby && !awake ? "pointer-events-none opacity-0 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100" : ""}`}
+    >
+      {supported && (
+        <button
+          type="button"
+          onClick={() => void toggleFullscreen()}
+          title={label}
+          aria-label={label}
+          aria-keyshortcuts="F"
+          className="grid size-[2.5rem] cursor-pointer place-items-center rounded-full text-ink-dim hover:bg-raised hover:text-ink"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="size-[1.25rem]"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path
+              d={
+                full
+                  ? "M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"
+                  : "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
+              }
+            />
+          </svg>
+        </button>
+      )}
+      <StageSoundButton />
+    </div>
+  );
 }
 
 /** The TV's quiet sound toggle (M does the same). Every stage gets one, spectators included. */
