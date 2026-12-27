@@ -14,7 +14,7 @@ room code.
 | QuizSlop  | 2-8     | Trivia where you bet on friends. Questions come from a static catalog. |
 | SlopFight | 2-4     | Draw a fighter, back a winner and tap along with the big hits.         |
 | SlopServe | 2-4     | Time your swing and build Heat for a smash. First team to five wins.   |
-| SlopSpin  | 2-4     | Launch a spinning top and dash into rivals over five rounds.           |
+| SlopSpin  | 2-4     | Build a top, time special moves and haunt the ring after a knockout.   |
 | SlopHaul  | 2-4     | Work the crane together to land three ridiculous loads in the dock.    |
 
 Player limits come from each game's constants in `src/games/`. AI players are
@@ -35,11 +35,22 @@ successful return. An unread smash has a tighter window. In doubles the
 partner who didn't hit the ball calls the guess. A host can replay an
 interrupted rally once per point.
 
-In **SlopSpin**, swipe farther to launch with more spin. Swipe to dash or
-tap a target when the dash recharges. Use Counter once per round to brake
-and deflect an incoming hit. A rival's hit can knock you out over
-the red rim in the last five seconds. The last top spinning wins, or the
-highest remaining spin at the bell. Tied leaders share the round.
+In **SlopSpin**, choose a Basic, Skill and Ult for the five-round match.
+Lock in your picks before setup ends or get Rush, Counter and Comet. Swipe
+farther for more spin at launch. The physics simulation handles movement.
+
+| Button | First choice                     | Second choice                               |
+| ------ | -------------------------------- | ------------------------------------------- |
+| Basic  | Rush straight at the nearest top | Hook around its side                        |
+| Skill  | Counter an incoming hit          | Burst pushes nearby tops away               |
+| Ult    | Comet chases one rival           | Vortex pulls rivals in and blasts them away |
+
+An Ult charges for six seconds and fires once per round. The TV follows
+the cast while the phones keep the whole arena in view. Knocked out with
+at least two rivals left? Tap the ring to plant a delayed Ghost Pulse. It
+pushes nearby tops without dealing damage. A missed launch sits out the
+round. The rim opens in the last five seconds. The last top spinning or
+the highest spin at the bell wins. Tied leaders share the point.
 
 In **SlopHaul**, each player controls one cable. Hold Pull or Ease out to
 move in the direction of the arrow, then release together to brake. Settle

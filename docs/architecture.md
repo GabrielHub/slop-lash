@@ -288,11 +288,13 @@ The defending player can predict the next lane once per flight. Convex
 resolves the guess when the next swing lands. The screen animates the
 flight from the server clock. Sensor samples stay on the phone.
 
-SlopSpin keeps launch vectors private until the battle. Each screen replays
-the same fixed-step simulation from those vectors and the server-timed moves
-in `slopspin/play.events`. A dash or counter invalidates the previous knockout prediction.
-The server resolves the battle and scores the round without writing per-frame
-positions or accepting scores from clients.
+SlopSpin keeps ability choices private until setup ends and launch vectors
+private until the battle. The server and screens run the same fixed-step
+simulation from those inputs and the server-timed moves in
+`slopspin/play.events`. Only an eliminated entrant can send a Ghost Pulse
+target. The server checks cooldowns and the remaining battle time before
+recording each input and updating its knockout prediction. The TV camera
+tracks Ult casts without pausing gameplay or shifting phone coordinates.
 
 SlopHaul splits the crew and scores from the moving rig. Each phone sends
 changes in cable direction and renews a held pull before it expires. The
@@ -300,6 +302,13 @@ stage and phones replay `slophaul/play.rig` from the latest checkpoint in
 20 ms steps. When a delivery is projected, the server schedules a check,
 replays the latest inputs and advances through the engine only if the load
 has settled. The phase deadline resolves any remaining load.
+
+SlopServe's stage and both surfaces of SlopSpin and SlopHaul import their
+Three.js renderers on demand. Each has a 2D fallback when WebGL2 is
+unavailable. The Blender scripts export the models under `public/models/`.
+From the repository root, run `blender -b --factory-startup -P` with
+`scripts/slopserve/players.py`, `scripts/slopspin/arena.py` or
+`scripts/slophaul/harbor.py` to rebuild one game's assets.
 
 SlopLash voting reactions and QuizSlop reveal reactions each have two small live
 queries. The stage's effects read everyone's reactions as anonymous emoji events

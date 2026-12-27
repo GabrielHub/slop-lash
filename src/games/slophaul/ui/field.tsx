@@ -77,6 +77,7 @@ const Winch = memo(function Winch({
   power,
   compact,
   mine,
+  modeled,
 }: Point & {
   index: number;
   name: string;
@@ -84,52 +85,63 @@ const Winch = memo(function Winch({
   power: number;
   compact: boolean;
   mine: boolean;
+  modeled: boolean;
 }) {
   const color = colors[index];
   const label = shortName(name);
   const side = Math.sign(x);
   return (
     <g transform={`translate(${x} ${y})`}>
-      <g transform={compact ? "scale(1.22)" : undefined}>
-        <rect x="-39" y="-28" width="86" height="82" rx="13" fill="#0a2c40" opacity=".5" />
-        <rect
-          x="-44"
-          y="-37"
-          width="88"
-          height="82"
-          rx="12"
-          fill="#345669"
-          stroke={ink}
-          strokeWidth="5"
-        />
-        <rect
-          x="-44"
-          y="-44"
-          width="88"
-          height="82"
-          rx="12"
-          fill="#9cb9bd"
-          stroke={ink}
-          strokeWidth="5"
-        />
-        <path d="M-32-34H32M-32 28H32" stroke={color} strokeWidth="8" strokeLinecap="round" />
-        <circle cy="-3" r="36" fill={ink} />
+      <g
+        transform={modeled ? "translate(0 -30) scale(1 .83)" : compact ? "scale(1.22)" : undefined}
+      >
+        {!modeled && (
+          <>
+            <rect x="-39" y="-28" width="86" height="82" rx="13" fill="#0a2c40" opacity=".5" />
+            <rect
+              x="-44"
+              y="-37"
+              width="88"
+              height="82"
+              rx="12"
+              fill="#345669"
+              stroke={ink}
+              strokeWidth="5"
+            />
+            <rect
+              x="-44"
+              y="-44"
+              width="88"
+              height="82"
+              rx="12"
+              fill="#9cb9bd"
+              stroke={ink}
+              strokeWidth="5"
+            />
+            <path d="M-32-34H32M-32 28H32" stroke={color} strokeWidth="8" strokeLinecap="round" />
+            <circle cy="-3" r="36" fill={ink} />
+          </>
+        )}
         <g className={power > 0 ? css.wind : power < 0 ? css.unwind : undefined}>
           <circle r="36" stroke={color} strokeWidth="6" fill="none" strokeDasharray="9.425" />
         </g>
-        <circle r="30" fill={color} stroke={ink} strokeWidth="4" />
-        <path
-          d="M-24-9Q-11-32 14-20"
-          stroke="#fff"
-          opacity=".68"
-          strokeLinecap="round"
-          strokeWidth="4"
-          fill="none"
-        />
+        {!modeled && (
+          <>
+            <circle r="30" fill={color} stroke={ink} strokeWidth="4" />
+            <path
+              d="M-24-9Q-11-32 14-20"
+              stroke="#fff"
+              opacity=".68"
+              strokeLinecap="round"
+              strokeWidth="4"
+              fill="none"
+            />
+          </>
+        )}
         {(power !== 0 || mine) && (
           <circle r="39" fill="none" stroke="#fff9d4" strokeWidth={power ? 6 : 3} />
         )}
-        <text y="12" fontSize="36" fontWeight="1000" fill={ink}>
+        <text y="12" fontSize={modeled ? 43 : 36} fontWeight="1000" fill={ink}>
           {index + 1}
         </text>
       </g>
@@ -225,6 +237,60 @@ function usePlayback(snapshot: Rig, phone: boolean) {
   return phase === "HAUL" ? frame : snapshot;
 }
 
+function mounts(count: number) {
+  return cables(count).map(({ x, y }) => ({
+    x: x < 0 ? -27 : 1027,
+    y: y === 0 ? 280 : y < 0 ? 0 : 560,
+  }));
+}
+
+function useHarbor(rig: Rig, round: number, count: number, seat?: number) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const current = useRef(rig);
+  const reduced = useReducedAfterMount();
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    current.current = rig;
+  }, [rig]);
+  useEffect(() => {
+    const node = canvas.current;
+    if (!node) return;
+    const cancel = new AbortController();
+    let handle = 0;
+    const fallback = () => {
+      cancel.abort();
+      cancelAnimationFrame(handle);
+      setLoaded(false);
+    };
+    node.addEventListener("webglcontextlost", fallback);
+    void import("./harbor")
+      .then(async ({ harbor }) => {
+        if (cancel.signal.aborted) return;
+        const draw = await harbor(node, round, mounts(count), colors, seat, cancel.signal);
+        if (!draw || cancel.signal.aborted) return;
+        let last = -Infinity;
+        const render = (t: number) => {
+          if (t - last >= (seat === undefined ? 16 : 32)) {
+            draw(current.current, reduced ? 0 : t / 1000);
+            last = t;
+          }
+          handle = requestAnimationFrame(render);
+        };
+        render(performance.now());
+        setLoaded(true);
+      })
+      .catch(() => {
+        if (!cancel.signal.aborted) fallback();
+      });
+    return () => {
+      cancel.abort();
+      cancelAnimationFrame(handle);
+      node.removeEventListener("webglcontextlost", fallback);
+    };
+  }, [round, count, seat, reduced]);
+  return { canvas, loaded };
+}
+
 export function Field({
   snapshot,
   seat,
@@ -248,98 +314,113 @@ export function Field({
   const rig = usePlayback(snapshot, compact);
   const { radius, target } = course(round);
   const close = Math.hypot(target.x - rig.x, target.y - rig.y) <= radius;
-  const anchors = cables(ids.length).map(({ x, y }) => ({
-    x: x < 0 ? -27 : 1027,
-    y: y === 0 ? 280 : y < 0 ? 0 : 560,
-  }));
+  const anchors = mounts(ids.length);
+  const { canvas, loaded } = useHarbor(rig, round, ids.length, seat);
   const bump = rig.at - rig.lastBump;
   return (
-    <svg
-      viewBox={compact ? "-86 -62 1172 684" : "-180 -105 1360 765"}
-      className={css.field}
-      textAnchor="middle"
-      role="img"
-      aria-label={`${course(round).name} and its green landing zone`}
-    >
-      <Dock round={round} compact={compact} />
-      {anchors.map((anchor, i) => (
-        <Cable key={i} anchor={anchor} rig={rig} index={i} compact={compact} mine={seat === i} />
-      ))}
-      {anchors.map((anchor, i) => (
-        <Winch
-          key={i}
-          index={i}
-          {...anchor}
-          name={crew[i]?.name ?? "Away"}
-          away={!crew[i]?.online}
-          power={rig.power[i] ?? 0}
-          compact={compact}
-          mine={seat === i}
-        />
-      ))}
-      {close && (
-        <g transform={`translate(${target.x} ${target.y})`}>
-          <circle
-            r={radius}
-            fill="none"
-            stroke="#fffacf"
-            strokeWidth="13"
-            pathLength="1"
-            transform="rotate(-90)"
-            strokeDasharray={`${Math.min(1, rig.settled / SETTLE_MS)} 1`}
-          />
-        </g>
-      )}
-      <g transform={`translate(${rig.x} ${rig.y})`}>
-        <ellipse cx="12" cy="23" rx="45" ry="32" fill="#322236" opacity=".3" />
-        <circle cy="5" r="43" stroke={ink} strokeWidth="4" fill="#345169" />
-        <circle r="43" stroke={ink} strokeWidth="4" fill="#eef1dd" />
-        <circle
-          r="42"
-          stroke="#687f88"
-          opacity=".54"
-          fill="none"
-          strokeWidth="3"
-          strokeDasharray="7 9"
-        />
-        <g transform={`translate(0 -7) rotate(${rig.vx * 0.045})`}>
-          <Goods round={round} />
-        </g>
-        {bump >= 0 && bump < 300 && (
-          <circle
-            r={50 + bump / 7}
-            stroke="#ff3d28"
-            strokeWidth="9"
-            fill="none"
-            opacity={1 - bump / 300}
-          />
+    <div className={css.harbor}>
+      <canvas ref={canvas} hidden={!loaded} aria-hidden="true" />
+      <svg
+        viewBox={compact ? "-86 -62 1172 684" : "-180 -105 1360 765"}
+        className={css.field}
+        textAnchor="middle"
+        role="img"
+        aria-label={`${course(round).name} and its green landing zone`}
+      >
+        {!loaded && (
+          <>
+            <Dock round={round} compact={compact} />
+            {anchors.map((anchor, i) => (
+              <Cable
+                key={i}
+                anchor={anchor}
+                rig={rig}
+                index={i}
+                compact={compact}
+                mine={seat === i}
+              />
+            ))}
+          </>
         )}
-      </g>
-      {!compact && (
-        <g transform="translate(500 625)">
-          <rect
-            x="-219"
-            y="-25"
-            width="438"
-            height="50"
-            rx="12"
-            fill={ink}
-            stroke={close ? "#c9ff80" : "#458499"}
-            strokeWidth="3"
+        {anchors.map((anchor, i) => (
+          <Winch
+            key={i}
+            modeled={loaded}
+            index={i}
+            {...anchor}
+            name={crew[i]?.name ?? "Away"}
+            away={!crew[i]?.online}
+            power={rig.power[i] ?? 0}
+            compact={compact}
+            mine={seat === i}
           />
-          <text y="9" fill={close ? "#c9ff80" : "#fff8d7"} fontSize="25" fontWeight="850">
-            {rig.delivered
-              ? "Delivered!"
-              : close
-                ? "Release to brake!"
-                : bump < 850
-                  ? "Bump! Watch the edges"
-                  : canRemoveAway
-                    ? "Host can remove away players"
-                    : "Land inside the green ring"}
-          </text>
-        </g>
-      )}
-    </svg>
+        ))}
+        {close && (
+          <g transform={`translate(${target.x} ${target.y})`}>
+            <circle
+              r={radius}
+              fill="none"
+              stroke="#fffacf"
+              strokeWidth="13"
+              pathLength="1"
+              transform="rotate(-90)"
+              strokeDasharray={`${Math.min(1, rig.settled / SETTLE_MS)} 1`}
+            />
+          </g>
+        )}
+        {!loaded && (
+          <g transform={`translate(${rig.x} ${rig.y})`}>
+            <ellipse cx="12" cy="23" rx="45" ry="32" fill="#322236" opacity=".3" />
+            <circle cy="5" r="43" stroke={ink} strokeWidth="4" fill="#345169" />
+            <circle r="43" stroke={ink} strokeWidth="4" fill="#eef1dd" />
+            <circle
+              r="42"
+              stroke="#687f88"
+              opacity=".54"
+              fill="none"
+              strokeWidth="3"
+              strokeDasharray="7 9"
+            />
+            <g transform={`translate(0 -7) rotate(${rig.vx * 0.045})`}>
+              <Goods round={round} />
+            </g>
+            {bump >= 0 && bump < 300 && (
+              <circle
+                r={50 + bump / 7}
+                stroke="#ff3d28"
+                strokeWidth="9"
+                fill="none"
+                opacity={1 - bump / 300}
+              />
+            )}
+          </g>
+        )}
+        {!compact && (
+          <g transform="translate(500 625)">
+            <rect
+              x="-219"
+              y="-25"
+              width="438"
+              height="50"
+              rx="12"
+              fill={ink}
+              stroke={close ? "#c9ff80" : "#458499"}
+              strokeWidth="3"
+            />
+            <text y="9" fill={close ? "#c9ff80" : "#fff8d7"} fontSize="25" fontWeight="850">
+              {rig.delivered
+                ? "Delivered!"
+                : close
+                  ? "Release to brake!"
+                  : bump < 850
+                    ? "Bump! Watch the edges"
+                    : canRemoveAway
+                      ? "Host can remove away players"
+                      : "Land inside the green ring"}
+            </text>
+          </g>
+        )}
+      </svg>
+    </div>
   );
 }
