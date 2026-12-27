@@ -15,20 +15,20 @@ export async function matchslopView(
   /** Every player in the game, as the room view loaded them. */
   allPlayers: Promise<Doc<"players">[]>,
 ) {
+  const phase = game.phase as MatchslopPhase | "LOBBY" | "FINAL";
+  const revealed = phase === "SENT" || phase === "REPLY" || phase === "FINAL";
   const [state, messages, bundle, players] = await Promise.all([
     loadState(ctx, game._id),
-    loadMessages(ctx, game._id),
+    game.round > 1 || revealed ? loadMessages(ctx, game._id) : [],
     loadCurrentRound(ctx, game, { includeVotes: game.phase !== "WRITING" }),
     allPlayers,
   ]);
-  const phase = game.phase as MatchslopPhase | "LOBBY" | "FINAL";
-  const revealed = phase === "SENT" || phase === "REPLY" || phase === "FINAL";
   const prompt = bundle?.prompts[0];
   const { profile } = state;
 
   let round = null;
   if (bundle && prompt) {
-    const tally = tallyRound(bundle, players);
+    const tally = phase === "WRITING" ? [] : tallyRound(bundle, players);
     const winner = revealed ? pickWinner(tally) : null;
     const mine = bundle.responses.find((response) => response.playerId === viewerId);
     round = {

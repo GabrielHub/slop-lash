@@ -305,7 +305,8 @@ export class FightConductor {
 
   /** After a late open, set the state the skipped events would have left. */
   private catchUpState(t: number): void {
-    const events = this.o.player.recording?.events ?? [];
+    const { player } = this.o;
+    const events = player.hash === "mismatch" ? player.narrationEvents : player.recording?.events ?? [];
     for (const event of events) {
       if (event.t > t) break;
       if (event.kind === "contact") this.firstContact = true;

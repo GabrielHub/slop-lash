@@ -131,7 +131,7 @@ function FaceOff({ feed, fight, sheets, phaseStartedAt, nodes }: FaceOffProps) {
   const arena = fight.arena;
 
   // Where each fighter enters from and stands.
-  const sizes = useMemo(() => ({ A: sizeOf(sheets.A), B: sizeOf(sheets.B) }), [sheets]);
+  const sizes = useMemo(() => ({ A: sizeOf(sheets.A), B: sizeOf(sheets.B) }), [sheets.A, sheets.B]);
   const heights = useMemo(() => ({ A: sizes.A.height, B: sizes.B.height }), [sizes]);
   const slots = useMemo(() => {
     const slot = (id: string) => feed.fighters.find((fighter) => fighter.id === id)?.slot ?? null;
@@ -460,6 +460,10 @@ function MatchupSpotlight({
     const root = spotRoot.current;
     if (!root) return;
     const t = elapsed();
+    // No cards during the walk or after the spotlight. Skip projecting both
+    // body boxes and solving the camera gap on those frames.
+    root.visible = cards.some(({ window }) => window && t >= window[0] && t < window[1] + SPOTLIGHT_OUT_S);
+    if (!root.visible) return;
     const camera = state.camera as PerspectiveCamera;
     const aspect = camera.aspect || 16 / 9;
     const spans = { A: screenSpan(camera, drivers.A, sizes.A), B: screenSpan(camera, drivers.B, sizes.B) };

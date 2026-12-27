@@ -117,10 +117,10 @@ export function resolveHouseVote<TopicId extends string>(
 
 /** A stable hash shuffle of `ids` by `seed`, ties broken by id. Never mutates its input. */
 function seededOrder(ids: readonly string[], seed: string): string[] {
-  return ids.toSorted(
-    (left, right) =>
-      stableHash(`${seed}:${left}`) - stableHash(`${seed}:${right}`) || left.localeCompare(right),
-  );
+  return ids
+    .map((id) => ({ id, key: stableHash(`${seed}:${id}`) }))
+    .sort((left, right) => left.key - right.key || left.id.localeCompare(right.id))
+    .map(({ id }) => id);
 }
 
 /**

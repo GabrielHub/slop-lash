@@ -88,15 +88,24 @@ describe("local replay", () => {
 
   it("warns with both hashes and keeps the stored outcome on a mismatch", () => {
     const server = runFight(R, input(7));
-    const stored = { ...compactOutcome(server), hash: "00000000" };
+    // A shorter local simulation must not call the winner ahead of the phone.
+    const endMs = server.endMs + 1_000;
+    const stored = compactOutcome({
+      ...server,
+      hash: "00000000",
+      endMs,
+      events: server.events.map((event) => event.kind === "end" ? { ...event, t: endMs } : event),
+    });
     const player = new FightPlayer(input(7), stored, { label: "test" });
     player.start(R);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    // Present the whole fight; the health on screen follows the stored timeline.
-    for (let t = 0; t <= server.endMs + 1_000; t += 250) player.update(t, 0.25);
+    player.recordAhead(Infinity);
+    const callsEnd = (t: number) => player.update(t, 0.25).some(({ event }) => event.kind === "end");
+    expect(callsEnd(server.endMs)).toBe(false);
+    expect(callsEnd(endMs)).toBe(true);
     expect(player.hash).toBe("mismatch");
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${server.hash} != stored 00000000`));
-    expect(player.health).toEqual(healthAt(stored.healthTimeline, server.endMs + 1_000, stored.maxHealth));
+    expect(player.health).toEqual(healthAt(stored.healthTimeline, endMs, stored.maxHealth));
     warn.mockRestore();
     player.recording?.dispose();
   });

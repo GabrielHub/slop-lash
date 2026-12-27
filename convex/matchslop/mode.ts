@@ -129,6 +129,14 @@ export async function loadMessages(ctx: DatabaseCtx, gameId: Id<"games">) {
     .take(MAX_MESSAGES);
 }
 
+/** One sent line and its reply. Full chat history is only needed for views and AI. */
+function loadTurn(ctx: DatabaseCtx, gameId: Id<"games">, turn: number) {
+  return ctx.db
+    .query("matchSlopMessages")
+    .withIndex("by_gameId_and_turn", (index) => index.eq("gameId", gameId).eq("turn", turn))
+    .take(2);
+}
+
 /** MatchSlop has one prompt per round; writes need no other players' answers or votes. */
 export async function loadCurrentPrompt(ctx: DatabaseCtx, game: Doc<"games">) {
   if (game.round < 1) return null;
@@ -331,7 +339,7 @@ async function startRound(
   const [players, state, messages] = await Promise.all([
     loadActivePlayers(ctx, game._id),
     loadState(ctx, game._id),
-    loadMessages(ctx, game._id),
+    roundNumber === 1 ? [] : loadTurn(ctx, game._id, roundNumber - 1),
   ]);
   await createRound(ctx, game._id, roundNumber, [
     {
@@ -407,10 +415,7 @@ async function postReply(ctx: MutationCtx, game: Doc<"games">): Promise<Transiti
       : cannedReply(reply.source, !ending ? "continue" : comeback ? "comeback" : "ending");
 
   // Credit the sent line's author, recorded when sendWinner posted it.
-  const messages = await ctx.db
-    .query("matchSlopMessages")
-    .withIndex("by_gameId_and_turn", (index) => index.eq("gameId", game._id).eq("turn", game.round))
-    .take(2);
+  const messages = await loadTurn(ctx, game._id, game.round);
   const sent = messages.findLast((message) => message.speaker === "PLAYERS");
   const author = sent?.authorId ? await ctx.db.get("players", sent.authorId) : null;
   if (author && turn.points !== 0) {

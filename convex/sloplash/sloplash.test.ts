@@ -885,6 +885,12 @@ describe("SlopLash rules", () => {
     });
     expect((await room(t, host.capability)).phase).toBe("REVEAL");
     await expect(react(other!, second!.id)).rejects.toThrow("Reactions open during voting");
+    await t.mutation(api.engine.advanceByHost, {
+      capability: host.capability,
+      expectedPhaseGeneration: (await room(t, host.capability)).phaseGeneration,
+    });
+    expect((await room(t, host.capability)).phase).toBe("VOTING");
+    await expect(react(voter!, first!.id)).rejects.toThrow("That answer is not on screen");
   });
 
   test("human answers are capped at 80 characters", async () => {

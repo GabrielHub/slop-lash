@@ -770,7 +770,18 @@ describe("QuizSlop rematch", () => {
     const second = await liveGame(t, host);
     expect(second.gameNumber).toBe(2);
 
-    const offered = (await mode(t, host)).lobby!.topics.map((topic) => topic.id);
+    const offered = await t.run(async (ctx) => {
+      const reads = vi.spyOn(ctx.db, "query");
+      try {
+        const result = await invokeHandler(roomQuery, ctx, { capability: host.capability });
+        // Remaining deck rounds were never reached. Only the frozen warm-up matters.
+        expect(reads.mock.calls.map(([table]) => table)).not.toContain("quizSlopAnswers");
+        if (result.mode.kind !== "QUIZSLOP") throw new Error("Wrong mode");
+        return result.mode.lobby!.topics.map((topic) => topic.id);
+      } finally {
+        reads.mockRestore();
+      }
+    });
     expect(offered).not.toContain(firstWarmUp);
     expect(offered.length).toBeGreaterThan(0);
 

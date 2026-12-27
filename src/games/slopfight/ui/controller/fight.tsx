@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useAnimate } from "motion/react";
 import { api } from "../../../../../convex/_generated/api";
 import { ErrorBanner } from "@/components/error-banner";
@@ -9,7 +9,7 @@ import { press, SPRING } from "@/lib/animations";
 import { usePlayers, useRoom, useRoomAction } from "@/room/context";
 import { Avatar } from "@/room/avatar";
 import { Stamp, buzz } from "@/room/moment";
-import { betsWaiting } from "./logic";
+import { betsWaiting, fightSchedule, HYPE_FEEDBACK_MS } from "./logic";
 import { healthAt } from "../../health";
 import { HYPE_POINTS, HYPE_READY_MS, HYPE_WINDOW_MS } from "../../hype";
 import { betPoints } from "../../scoring";
@@ -188,18 +188,37 @@ export function FaceOffScreen() {
 // FIGHT
 // ---------------------------------------------------------------------------
 
-/** The phone only needs to notice stepped health changes and the Hype windows. */
-function useSimClock(startsAt: number | null) {
+/** A single one-shot timer. On resume or clock correction, skip every stale
+ * hit and read the current health and Hype window directly from server time. */
+function useSimClock(fight: FightView | null) {
   const { clockOffsetMs } = useRoom();
   const [ms, setMs] = useState<number | null>(null);
-  useEffect(() => {
-    if (startsAt === null) return;
-    const tick = () => setMs(Date.now() + clockOffsetMs - startsAt);
-    tick();
-    const timer = window.setInterval(tick, 40);
-    return () => window.clearInterval(timer);
-  }, [startsAt, clockOffsetMs]);
-  return ms;
+  const startsAt = fight?.startsAt;
+  const schedule = useMemo(() => {
+    if (!fight?.outcome || fight.decidedBySeed) return null;
+    return fightSchedule(fight.outcome.healthTimeline, fight.hypeBeats, fight.outcome.endMs);
+  }, [fight]);
+  useLayoutEffect(() => {
+    if (startsAt == null || !schedule) return;
+    const localStart = startsAt - clockOffsetMs;
+    const { times } = schedule;
+    let timer: number | undefined;
+    function resync() {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      const now = Date.now() - localStart;
+      setMs(now);
+      const next = times.find((t) => t > now);
+      if (next !== undefined) timer = window.setTimeout(resync, Math.ceil(next - now));
+    }
+    resync();
+    document.addEventListener("visibilitychange", resync);
+    return () => {
+      document.removeEventListener("visibilitychange", resync);
+      window.clearTimeout(timer);
+    };
+  }, [schedule, startsAt, clockOffsetMs]);
+  return { ms, over: !!schedule && ms !== null && ms >= schedule.verdictAt };
 }
 
 function HealthBar({
@@ -268,10 +287,10 @@ function Hype({ fight, ms, a, b }: {
   a: FighterView | null;
   b: FighterView | null;
 }) {
-  const { run } = useRoom();
+  const { run, clockOffsetMs } = useRoom();
   const play = useSfx();
   const [reply, setReply] = useState<{ beat: number; result: Cheer } | null>(null);
-  const beat = fight.hypeBeats.findIndex(({ t }) => ms >= t - HYPE_READY_MS && ms < t + HYPE_WINDOW_MS + 700);
+  const beat = fight.hypeBeats.findIndex(({ t }) => ms >= t - HYPE_READY_MS && ms < t + HYPE_WINDOW_MS + HYPE_FEEDBACK_MS);
   const cue = fight.hypeBeats[beat];
   const delta = cue ? ms - cue.t : 0;
   const answered = reply?.beat === beat ? reply.result : null;
@@ -286,14 +305,26 @@ function Hype({ fight, ms, a, b }: {
     play("hype", 0.65);
   }, [lit, play]);
 
+  // The progress stripe drains on the compositor between the two clock events.
+  const stripe = useRef<HTMLSpanElement>(null);
+  const opensAt = cue && fight.startsAt != null ? fight.startsAt + cue.t - clockOffsetMs : null;
+  useLayoutEffect(() => {
+    if (!lit || !stripe.current || opensAt === null) return;
+    const animation = stripe.current.animate(
+      [{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }],
+      { duration: HYPE_WINDOW_MS, delay: opensAt - Date.now(), fill: "both" },
+    );
+    return () => animation.cancel();
+  }, [lit, opensAt]);
+
   const tap = async (side: Side) => {
-    if (!cue || (!ready && !lit)) return;
+    if (!cue || (!ready && !lit) || opensAt === null || Date.now() >= opensAt + HYPE_WINDOW_MS) return;
     buzz(10);
     setReply({ beat, result: "PENDING" });
     try {
       const result = await run(api.slopfight.play.hype, { fightId: fight.id, beat, side });
       setReply((current) => current?.beat === beat ? { beat, result: result ?? "LATE" } : current);
-      if (result === "HIT") {
+      if (result === "HIT" && Date.now() < opensAt + HYPE_WINDOW_MS + HYPE_FEEDBACK_MS) {
         play("confirm");
         ambientBuzz([15, 40, 15]);
       }
@@ -356,7 +387,7 @@ function Hype({ fight, ms, a, b }: {
                 <span
                   aria-hidden="true"
                   className="absolute inset-x-0 bottom-0 h-2 origin-left bg-accent-ink"
-                  style={{ transform: `scaleX(${1 - delta / HYPE_WINDOW_MS})` }}
+                  ref={stripe}
                 />
               )}
             </motion.button>
@@ -387,7 +418,7 @@ function Conferring({ coin }: { coin: boolean }) {
 
 export function FightScreen() {
   const state = useFight();
-  const simMs = useSimClock(state?.fight.startsAt ?? null);
+  const { ms, over } = useSimClock(state?.fight ?? null);
   if (!state) return <NoFight />;
   const { fight, a, b, mySide } = state;
   const outcome = fight.outcome;
@@ -405,11 +436,10 @@ export function FightScreen() {
     );
   }
 
-  const now = simMs ?? 0;
-  const health = healthAt(outcome.healthTimeline, now, outcome.maxHealth);
-  // Give a knockout the full reaction window before showing the verdict.
-  const lastHit = fight.hypeBeats.at(-1);
-  const over = now >= Math.max(outcome.endMs, lastHit ? lastHit.t + HYPE_WINDOW_MS : 0);
+  // Mount health bars at the correct sample so a late join never simulates
+  // a big hit from full health to the current level.
+  if (ms === null) return <NoFight />;
+  const health = healthAt(outcome.healthTimeline, ms, outcome.maxHealth);
   const winner = outcome.winner === "A" ? nameA : nameB;
 
   return (
@@ -426,7 +456,7 @@ export function FightScreen() {
           <p className="font-display text-2xl font-bold text-ink">{winner} wins</p>
         </motion.div>
       ) : (
-        <Hype key={fight.id} fight={fight} ms={now} a={a} b={b} />
+        <Hype key={fight.id} fight={fight} ms={ms} a={a} b={b} />
       )}
     </Screen>
   );

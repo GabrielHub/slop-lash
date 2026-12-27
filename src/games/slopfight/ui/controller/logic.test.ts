@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
+import { HYPE_READY_MS, HYPE_WINDOW_MS } from "../../hype";
 import { STROKE_COALESCE_MS, STROKES_PER_BATCH } from "../../constants";
 import type { Stroke } from "../../strokes";
 import { preserveUpgrade } from "../../ai/upgrade";
 import { SAMPLES } from "../../samples";
 import {
+  fightSchedule,
+  HYPE_FEEDBACK_MS,
   applyLocal,
   betsWaiting,
   championsWaiting,
@@ -125,4 +128,17 @@ describe("waiting lines", () => {
     expect(betsWaiting(players, { A: ["a"], B: [] })).toBe("Waiting on one more bet");
     expect(betsWaiting(players, { A: ["a"], B: ["b"] })).toBe("All bets in. Fight starts soon");
   });
+});
+
+it("coalesces simultaneous hits and Hype, skips unchanged samples and holds the verdict for the last tap", () => {
+  const ko = 2_500;
+  const { times, verdictAt } = fightSchedule(
+    [[0, 90, 90], [200, 90, 90], [300, 68, 90], [400, 68, 90], [ko, 0, 90]],
+    [{ t: ko, side: "B" }],
+    ko,
+  );
+  const close = ko + HYPE_WINDOW_MS;
+  expect(times).toEqual([0, 300, ko - HYPE_READY_MS, ko, close, close + HYPE_FEEDBACK_MS]);
+  expect(verdictAt).toBe(close + HYPE_FEEDBACK_MS);
+  expect(fightSchedule([], [], ko)).toEqual({ times: [ko], verdictAt: ko });
 });

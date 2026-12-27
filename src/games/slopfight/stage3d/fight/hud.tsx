@@ -84,11 +84,15 @@ export function FightHud({ player, conductor, names, owners }: FightHudProps) {
     // Drop in from above as the fight opens.
     rise.current = MathUtils.damp(rise.current, player.ready ? 1 : 0, 7, realDelta);
     const aspect = camera.aspect || 16 / 9;
+    // Two panels and a centre gutter must fit the docked stage, even when
+    // the controller takes almost half the desktop's width.
+    const scale = Math.min(1, aspect / (2 * PANEL_W + 3 * SIDE_MARGIN));
     for (const side of ["A", "B"] as const) {
       const panel = panels.current[side];
       if (!panel) continue;
-      const x = (aspect / 2 - SIDE_MARGIN - PANEL_W / 2) * (side === "A" ? -1 : 1);
-      panel.position.set(x, PANEL_Y + (1 - rise.current) * 0.3, 0);
+      const x = (aspect / 2 - scale * (SIDE_MARGIN + PANEL_W / 2)) * (side === "A" ? -1 : 1);
+      panel.scale.setScalar(scale);
+      panel.position.set(x, PANEL_Y + (1 - scale) * PANEL_H / 2 + (1 - rise.current) * 0.3, 0);
       panel.visible = rise.current > 0.02;
     }
   }, HUD_PRIORITY);

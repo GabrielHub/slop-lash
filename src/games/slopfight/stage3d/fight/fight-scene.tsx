@@ -20,7 +20,7 @@ import type { PhaseSceneProps } from "../scenes/phase-scene";
 import { useStage } from "../services";
 import { Confetti, type ConfettiHandle } from "../ui3d/confetti";
 import { FightConductor, sparkColors } from "./conduct";
-import { ownersOf, playerName, sheetsOf, useFightFeed, type FightFeed, type FightRow } from "./feed";
+import { ownersOf, playerName, sheetsOf, useFightFeed, useFightHype, type FightFeed, type FightRow } from "./feed";
 import { FightCreature, useClockScale } from "./fighters";
 import { FightFx, FxSystem, KoStars } from "./fx";
 import { FightHud, SideMarker } from "./hud";
@@ -175,22 +175,6 @@ function FightStage({ feed, fight, fightInput, live }: FightStageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [services, fight.id, stored?.hash, startsAt]);
 
-  // Successful Hype reactions celebrate the striker without disturbing playback.
-  const confetti = useRef<ConfettiHandle>(null);
-  const lastHype = useRef(fight.hype);
-  useEffect(() => {
-    const previous = lastHype.current;
-    lastHype.current = fight.hype;
-    for (const side of ["A", "B"] as const) {
-      const delta = fight.hype[side] - previous[side];
-      if (delta <= 0) continue;
-      services.cheer(Math.min(1, 0.35 + delta * 0.16));
-      const torso = conductor.view[side];
-      const colors = sparkColors(fightInput[side === "A" ? "a" : "b"].palette);
-      confetti.current?.burst({ origin: [torso.x, Math.max(0, torso.y) + 1.4, torso.z], colors, count: Math.min(60, 16 + delta * 6), speed: 3.2 });
-    }
-  }, [fight.hype, services, conductor, fightInput]);
-
   useFrame((_, delta) => conductor.frame(delta), -50);
 
   // Dev builds: the playback on window for scripted screenshots and checks.
@@ -228,9 +212,35 @@ function FightStage({ feed, fight, fightInput, live }: FightStageProps) {
       <FightHud player={player} conductor={conductor} names={names} owners={ownerNames} />
       <KoStars head={koHead} visible={() => conductor.koSide !== null} />
       <FightFx system={fx} />
-      <Confetti ref={confetti} capacity={300} />
+      <HypeBursts fight={fight} conductor={conductor} fightInput={fightInput} />
     </>
   );
+}
+
+function HypeBursts({ fight, conductor, fightInput }: {
+  fight: FightRow;
+  conductor: FightConductor;
+  fightInput: FightStageProps["fightInput"];
+}) {
+  const services = useStage();
+  const hype = useFightHype(fight);
+  // Successful Hype reactions celebrate the striker without disturbing playback.
+  const confetti = useRef<ConfettiHandle>(null);
+  const lastHype = useRef(hype);
+  useEffect(() => {
+    const previous = lastHype.current;
+    lastHype.current = hype;
+    for (const side of ["A", "B"] as const) {
+      const delta = hype[side] - previous[side];
+      if (delta <= 0) continue;
+      services.cheer(Math.min(1, 0.35 + delta * 0.16));
+      const torso = conductor.view[side];
+      const colors = sparkColors(fightInput[side === "A" ? "a" : "b"].palette);
+      confetti.current?.burst({ origin: [torso.x, Math.max(0, torso.y) + 1.4, torso.z], colors, count: Math.min(60, 16 + delta * 6), speed: 3.2 });
+    }
+  }, [hype, services, conductor, fightInput]);
+
+  return <Confetti ref={confetti} capacity={300} />;
 }
 
 /**

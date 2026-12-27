@@ -1,6 +1,7 @@
 // Pure helpers behind the phone screens: the stroke send queue, the
 // upgrade's material starters and the waiting lines (champions, bets). No React, no Convex: tested in logic.test.ts.
 
+import { HYPE_READY_MS, HYPE_WINDOW_MS, type HypeBeat } from "../../hype";
 import { STROKES_PER_BATCH } from "../../constants";
 import { takeStrokeBatch, type Stroke } from "../../strokes";
 import type { Finish } from "../../vocab";
@@ -131,4 +132,32 @@ export function betsWaiting(
   const backed = new Set([...bets.A, ...bets.B]);
   const waiting = players.filter((player) => player.type === "HUMAN" && player.online && !backed.has(player.id)).length;
   return waiting > 0 ? `Waiting on ${count(waiting, "bet", "bets")}` : "All bets in. Fight starts soon";
+}
+
+/** Leave time to read the last tap's outcome, including a knockout hit. */
+export const HYPE_FEEDBACK_MS = 700;
+
+/** The sim samples unchanged health too. Wake the phone only at visible changes. */
+export function fightSchedule(
+  health: readonly (readonly number[])[],
+  beats: readonly HypeBeat[],
+  endMs: number,
+) {
+  const times = new Set<number>();
+  let previous: readonly number[] | undefined;
+  for (const row of health) {
+    if (!previous || row[1] !== previous[1] || row[2] !== previous[2]) times.add(row[0]);
+    previous = row;
+  }
+  let verdictAt = endMs;
+  for (const { t } of beats) {
+    times.add(t - HYPE_READY_MS);
+    times.add(t);
+    times.add(t + HYPE_WINDOW_MS);
+    const clearAt = t + HYPE_WINDOW_MS + HYPE_FEEDBACK_MS;
+    times.add(clearAt);
+    verdictAt = Math.max(verdictAt, clearAt);
+  }
+  times.add(verdictAt);
+  return { times: [...times].sort((a, b) => a - b), verdictAt };
 }

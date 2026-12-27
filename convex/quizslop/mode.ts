@@ -156,15 +156,17 @@ export async function previousGameQuestionIds(
   if (!previous || previous.gameType !== game.gameType) return new Set();
   const rounds = await ctx.db
     .query("quizSlopRounds")
-    .withIndex("by_gameId_and_ordinal", (index) => index.eq("gameId", previous._id))
+    .withIndex("by_gameId_and_ordinal", (index) =>
+      index.eq("gameId", previous._id).lte("ordinal", previous.round),
+    )
     .take(MAX_PLAYERS + 2);
   const asked = new Set(rounds.flatMap((round) => round.revealQuestionIds ?? []));
-  const unfrozen = await Promise.all(
-    rounds
-      .filter((round) => round.topicId !== undefined && round.revealQuestionIds === undefined)
-      .map((round) => loadAnswers(ctx, previous._id, round.ordinal)),
-  );
-  for (const answer of unfrozen.flat()) asked.add(answer.questionId);
+  const last = rounds.at(-1);
+  if (last?.topicId && last.revealQuestionIds === undefined) {
+    for (const answer of await loadAnswers(ctx, previous._id, last.ordinal)) {
+      asked.add(answer.questionId);
+    }
+  }
   return asked;
 }
 
@@ -224,19 +226,20 @@ async function buildDeck(ctx: MutationCtx, game: Doc<"games">, players: Doc<"pla
 
   const home: { playerId: Id<"players">; topic: QuizslopCatalogTopic }[] = [];
   for (const player of players) {
-    let seat = seats.get(player._id);
-    if (!seat) {
-      const seatId = await ctx.db.insert("quizSlopSeats", newSeat(game._id, player._id));
-      seat = (await ctx.db.get("quizSlopSeats", seatId))!;
-    }
-    let topic = catalogTopic(seat.homeTopicId);
+    const seat = seats.get(player._id);
+    let topic = catalogTopic(seat?.homeTopicId);
     if (!topic) {
       // Anyone who never picked gets a random topic rather than blocking the start.
       const options = preferFresh(unclaimed(), 1);
       topic = options[Math.floor(Math.random() * options.length)] ?? null;
       if (!topic) throw new ConvexError("Not enough QuizSlop topics for this many players");
       claimed.add(topic.id);
-      await ctx.db.patch("quizSlopSeats", seat._id, { homeTopicId: topic.id });
+      if (seat) await ctx.db.patch("quizSlopSeats", seat._id, { homeTopicId: topic.id });
+      else
+        await ctx.db.insert("quizSlopSeats", {
+          ...newSeat(game._id, player._id),
+          homeTopicId: topic.id,
+        });
     }
     home.push({ playerId: player._id, topic });
   }

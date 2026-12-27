@@ -109,8 +109,6 @@ function subscribeClock(listener: () => void) {
   };
 }
 
-const readClock = () => clockNow;
-
 let hydrationClock: number | undefined;
 /**
  * The clock that server rendering and hydration read, in whole seconds. The
@@ -125,10 +123,19 @@ export function readHydrationClock(): number {
   return (hydrationClock ??= now);
 }
 
-/** The server's clock, ticking on this device. */
-export function useServerNow(): number {
+/** React only repaints when the selected value (e.g. a whole second) changes. */
+export function useServerClock<T extends number | string | boolean>(select: (now: number) => T): T {
   const { clockOffsetMs } = useRoom();
-  return useSyncExternalStore(subscribeClock, readClock, readHydrationClock) + clockOffsetMs;
+  return useSyncExternalStore(
+    subscribeClock,
+    () => select(clockNow + clockOffsetMs),
+    () => select(readHydrationClock() + clockOffsetMs),
+  );
+}
+
+/** For screens that need subsecond updates. */
+export function useServerNow(): number {
+  return useServerClock((now) => now);
 }
 
 /**

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
 import { DUR, EASE, SPRING } from "@/lib/animations";
-import { useRoom, useServerNow } from "./context";
+import { useRoom, useServerClock } from "./context";
 
 export function computeRemainingSeconds(deadlineMs: number | null, nowMs: number): number {
   if (deadlineMs === null || !Number.isFinite(deadlineMs) || !Number.isFinite(nowMs)) return 0;
@@ -28,13 +28,12 @@ export type PhaseCountdown = {
 /** The current phase's countdown on the server's clock. */
 export function usePhaseCountdown(): PhaseCountdown {
   const { room } = useRoom().view;
-  const now = useServerNow();
   const deadline = room.phaseDeadline;
+  const remaining = useServerClock((now) => computeRemainingSeconds(deadline, now));
   if (deadline === null) {
     return { untimed: true, remaining: 0, total: 0, pct: 0, expired: false };
   }
   const total = Math.max(1, Math.round((deadline - room.phaseStartedAt) / 1000));
-  const remaining = computeRemainingSeconds(deadline, now);
   const pct = computeTimerPercentage(remaining, total);
   return { untimed: false, remaining, total, pct, expired: remaining === 0 };
 }

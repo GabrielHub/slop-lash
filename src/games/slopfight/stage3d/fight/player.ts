@@ -1,6 +1,6 @@
 // FightPlayer: one fight's playback state. It owns the recording (filled a
 // few milliseconds per frame, ahead of the clock), samples both fighters at
-// the presented sim time, drives their creature drivers, hands out each local
+// the presented sim time, drives their creature drivers, hands out each
 // event once, checks the run's hash against the stored outcome and picks the
 // health source (the verified local run, else the stored timeline). Pure
 // TypeScript; the React hook and the scenes sit on top.
@@ -120,8 +120,9 @@ export class FightPlayer {
   private attach(recording: FightRecording): void {
     this.recording = recording;
     remember(recording);
-    this.maxHealth.A = recording.maxHealth.A;
-    this.maxHealth.B = recording.maxHealth.B;
+    const max = this.stored?.maxHealth ?? recording.maxHealth;
+    this.maxHealth.A = max.A;
+    this.maxHealth.B = max.B;
     this.samples = { A: recording.createSample("A"), B: recording.createSample("B") };
     this.cursor = new EventCursor(recording.events);
     this.cursor.seek(-1);
@@ -153,6 +154,13 @@ export class FightPlayer {
     const recording = this.recording;
     if (!recording) return;
     this.hash = checkHash(recording, this.stored, this.label);
+    // A divergent sim can finish early, or even declare the wrong winner.
+    // Keep its poses, but align the calls and hits with the phones' timeline.
+    if (this.hash === "mismatch" && this.stored) {
+      const at = this.cursor?.t ?? -1;
+      this.cursor = new EventCursor(storedEvents(this.stored));
+      this.cursor.seek(at);
+    }
     if (!this.landingChecked) {
       this.landingChecked = true;
       for (const event of recording.events) {
@@ -168,7 +176,7 @@ export class FightPlayer {
 
   /**
    * Present sim time `targetMs`: sample both fighters, drive the creatures and
-   * return the local events crossed since the last frame. `skipped` is a span
+   * return the events crossed since the last frame. `skipped` is a span
    * the clock jumped over (a resync): events inside it are returned with
    * `fresh: false`, except the story beats (edge, ring-out, KO, the end). An
    * impact crossed this frame pins the shown time to its contact moment so
@@ -177,10 +185,11 @@ export class FightPlayer {
   update(targetMs: number, dt: number, skipped: SkippedSpan | null = null): PlayedEvent[] {
     const recording = this.recording;
     const samples = this.samples;
-    const cursor = this.cursor;
-    if (!recording || !samples || !cursor) return [];
+    if (!recording || !samples) return [];
     if (!recording.complete) this.record(targetMs);
-    const shown = Math.min(targetMs, recording.recordedMs);
+    const cursor = this.cursor;
+    if (!cursor) return [];
+    const shown = this.presentationTime(targetMs);
     const crossed = this.crossed;
     crossed.length = 0;
     const back = shown < cursor.t;
@@ -206,7 +215,11 @@ export class FightPlayer {
 
   /** Seek without effects (recap scrubbing, a late open). */
   seek(targetMs: number): void {
-    this.cursor?.seek(Math.min(targetMs, this.recording?.recordedMs ?? 0));
+    this.cursor?.seek(this.presentationTime(targetMs));
+  }
+
+  private presentationTime(targetMs: number): number {
+    return this.hash === "mismatch" ? targetMs : Math.min(targetMs, this.recording?.recordedMs ?? 0);
   }
 
   private updateHealth(t: number): void {

@@ -14,7 +14,7 @@ import {
 } from "@/lib/ambient-events";
 import { press } from "@/lib/animations";
 import { playSound } from "@/lib/sounds";
-import { useRoom, useServerNow, type RoomView } from "./context";
+import { useRoom, useServerClock, type RoomView } from "./context";
 import { isHostClocked, useHostActions, useTwoTap } from "./host-actions";
 import { buzz } from "./moment";
 
@@ -37,10 +37,9 @@ export function AmbientDriver({ surface }: { surface: AmbientSurface }) {
   const { view } = useRoom();
   const ui = useGameUi();
   const countdown = usePhaseCountdown();
-  const now = useServerNow();
   const { status, phaseStartedAt } = view.room;
   const wanted = status === "LOBBY" ? "calm" : (ui.ambientEnergy?.(view) ?? "calm");
-  const energy = heldEnergy(wanted, surface, now - phaseStartedAt);
+  const energy = useServerClock((now) => heldEnergy(wanted, surface, now - phaseStartedAt));
   const urgent =
     status === "PLAYING" &&
     !countdown.untimed &&

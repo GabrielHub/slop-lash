@@ -123,25 +123,21 @@ export function feedFromRoom(room: RoomContextValue): FightFeed | null {
 export function useFightFeed(): FightFeed | null {
   const provided = useContext(FeedContext);
   const room = useOptionalRoom();
-  const view = room?.view;
-  const offset = room?.clockOffsetMs;
-  const live = room?.live;
+  return useMemo(() => provided ?? (room ? feedFromRoom(room) : null), [provided, room]);
+}
+
+/** Only the burst effect follows these counters. The fight, its replay and
+ * the two creature rigs stay mounted without processing every crowd tap. */
+export function useFightHype(fight: FightRow) {
+  const provided = useContext(FeedContext);
+  const room = useOptionalRoom();
   const crowd = useQuery(
     api.slopfight.stage.hype,
     !provided && room && canSubscribe(room) && room.view.room.phase === "FIGHT"
       ? { roomCode: room.view.room.code }
       : "skip",
   );
-  return useMemo(
-    () => {
-      const feed = provided ?? (room ? feedFromRoom(room) : null);
-      if (!feed?.current || !crowd || feed.current.id !== crowd.fightId) return feed;
-      return { ...feed, current: { ...feed.current, hype: crowd.hype } };
-    },
-    // Recompute when the room's view or clock changes (room itself is a memoized value).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [provided, view, offset, live, crowd],
-  );
+  return crowd?.fightId === fight.id ? crowd.hype : fight.hype;
 }
 
 /** Both champions of a fight: frozen sheets when the row has them, else the fighters' current ones. */

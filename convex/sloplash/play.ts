@@ -90,17 +90,20 @@ export const react = mutation({
     if (game.gameType !== "SLOPLASH" || game.phase !== "VOTING") {
       throw new ConvexError("Reactions open during voting");
     }
-    const bundle = await loadCurrentRound(ctx, game, { includeVotes: false });
-    const prompt = bundle ? votingMatchup(game, bundle)?.prompt : undefined;
-    const response =
-      bundle && prompt
-        ? responsesFor(bundle, prompt._id).find((r) => r._id === args.responseId)
-        : undefined;
-    if (!prompt || !response) throw new ConvexError("That answer is not on screen");
+    // A human ballot can only exist on an opened matchup, and closing
+    // it always stamps scoredAt. A reaction needn't load the whole round.
+    const response = await ctx.db.get("responses", args.responseId);
+    if (!response || response.gameId !== game._id)
+      throw new ConvexError("That answer is not on screen");
+    const [prompt, vote] = await Promise.all([
+      ctx.db.get("prompts", response.promptId),
+      findVote(ctx, response.promptId, player._id),
+    ]);
+    if (!prompt || prompt.scoredAt !== undefined)
+      throw new ConvexError("That answer is not on screen");
     if (prompt.assigneeIds.includes(player._id)) {
       throw new ConvexError("You can't react to your own matchup");
     }
-    const vote = await findVote(ctx, prompt._id, player._id);
     if (vote?.responseId !== args.responseId) throw new ConvexError("Vote first");
     const existing = await ctx.db
       .query("reactions")

@@ -48,16 +48,16 @@ export async function quizslopView(
   const phase = game.phase as QuizslopPhase | "LOBBY" | "FINAL";
   // The House Choice is always the deck's last round, so only it reads the votes.
   const lastRound = game.round > 0 && game.round === game.totalRounds;
-  const [allSeats, round, answers, allCalls, players, offered, votes] =
-    await Promise.all([
-      loadSeats(ctx, game._id),
-      game.round > 0 ? loadDeckRound(ctx, game._id, game.round) : null,
-      game.round > 0 ? loadAnswers(ctx, game._id, game.round) : [],
-      game.round > 0 ? loadCalls(ctx, game._id, game.round) : [],
-      allPlayers,
-      game.status === "LOBBY" ? lobbyTopics(ctx, game) : null,
-      lastRound ? loadHouseVotes(ctx, game._id) : [],
-    ]);
+  const bettingStarted = game.round > 0 && phase !== "HOUSE_VOTE";
+  const [allSeats, round, answers, allCalls, players, offered, votes] = await Promise.all([
+    loadSeats(ctx, game._id),
+    game.round > 0 ? loadDeckRound(ctx, game._id, game.round) : null,
+    bettingStarted && phase !== "CALL" ? loadAnswers(ctx, game._id, game.round) : [],
+    bettingStarted ? loadCalls(ctx, game._id, game.round) : [],
+    allPlayers,
+    game.status === "LOBBY" ? lobbyTopics(ctx, game) : null,
+    lastRound ? loadHouseVotes(ctx, game._id) : [],
+  ]);
   const houseChoice = round?.kind === "HOUSE_CHOICE";
   const houseVotes = houseChoice ? votes : [];
 
@@ -92,7 +92,8 @@ export async function quizslopView(
     return settled || (target !== undefined && revealedIds.has(target.questionId));
   };
   const mine = answers.find((answer) => answer.playerId === viewerId);
-  const myQuestion = mine ? presentedQuestion(game._id, mine.questionId) : null;
+  const myQuestion =
+    phase === "ANSWER" && mine ? presentedQuestion(game._id, mine.questionId) : null;
   const myCall = allCalls.find((entry) => entry.callerId === viewerId);
   const myRevealStep = mine ? revealOrder.indexOf(mine.questionId) : -1;
   const slate = houseChoice
