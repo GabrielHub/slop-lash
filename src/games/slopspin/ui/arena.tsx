@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
+import { usePhaseCountdown } from "@/room/timer";
 import { playSound } from "@/lib/sounds";
 import { canSubscribe, useModeView, useRoom, useRoomAction, useServerClock } from "@/room/context";
 import { buzz, useReducedAfterMount, useStageFx } from "@/room/moment";
@@ -28,17 +29,18 @@ import {
 } from "../constants";
 import { COLORS, EXTENT, flatArena } from "./draw";
 import { AbilityIcon, Build } from "./loadout";
-import { TopIcon } from "./top-icon";
 import css from "./spin.module.css";
 
 const empty: Input[] = [];
 const durations = { basic: BASIC_MS, skill: SKILL_MS, ult: ULT_READY_MS };
 
-function Bowl({
+export function Bowl({
+  victor,
   events,
   seat,
   aim,
 }: {
+  victor?: number;
   events: Input[];
   seat: number;
   aim: RefObject<Vector | null>;
@@ -74,7 +76,7 @@ function Bowl({
         if (disposed) return;
         const canvas = document.createElement("canvas");
         parent.replaceChildren(canvas);
-        renderer.current = createArena(canvas, phone);
+        renderer.current = createArena(canvas, phone, victor);
         canvas.addEventListener("webglcontextlost", fallback, { once: true });
       })
       .catch(fallback);
@@ -84,7 +86,7 @@ function Bowl({
       renderer.current = null;
       parent.replaceChildren();
     };
-  }, [phone]);
+  }, [phone, victor]);
 
   useEffect(() => {
     lastSound.current = -1;
@@ -92,10 +94,22 @@ function Bowl({
 
   useEffect(() => {
     const state = startBattle(launches, round, loadouts);
+    if (victor !== undefined) {
+      const hero = state.tops[victor];
+      hero.x = hero.y = 0;
+    }
     const staging =
       phase === "BATTLE"
         ? null
-        : seats.map((id, i) => (players.some((p) => p.id === id) ? ready[i] : null));
+        : seats.map((id, i) =>
+            victor !== undefined
+              ? i === victor
+                ? true
+                : null
+              : players.some((p) => p.id === id)
+                ? ready[i]
+                : null,
+          );
     let frame = 0,
       lastDraw = -Infinity;
     function render(now: number) {
@@ -156,6 +170,7 @@ function Bowl({
     phase,
     phaseStartedAt,
     round,
+    victor,
     aim,
   ]);
   return <div ref={host} className={css.canvas} aria-hidden="true" />;
@@ -167,27 +182,64 @@ function directionalAim(x: number, y: number, power = 1) {
   return { x: (x / distance) * power, y: (y / distance) * power };
 }
 
+function nextReady(top: Battle["tops"][number], slot: Slot) {
+  if (slot === "basic") return top.nextBasic;
+  if (slot === "skill") return top.nextSkill;
+  return ULT_READY_MS;
+}
+
+/** Match the order and symbols on the three phone pads, even for seats
+ * on the right. A lit pad is usable now, including after a guard or cast. */
+function ChargeLights({ top, at }: { top: Battle["tops"][number]; at: number }) {
+  return (
+    <div className={css.lights}>
+      {slots.map((slot) => {
+        const ready = canMove(top, at, slot);
+        const spent = slot === "ult" && (!!top.ultAt || at + ULT_DELAY_MS > BATTLE_MS);
+        const progress = 1 - (nextReady(top, slot) - at) / durations[slot];
+        const action = top.loadout[slot];
+        return (
+          <span
+            key={slot}
+            data-slot={slot}
+            data-ready={ready}
+            data-spent={spent}
+            aria-label={abilities[action].name + (ready ? " ready" : " unavailable")}
+          >
+            <i style={{ width: (spent ? 0 : Math.min(1, Math.max(0, progress))) * 100 + "%" }} />
+            <AbilityIcon name={action} />
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 function Stage({ events, state, at }: { events: Input[]; state: Battle; at: number }) {
   const {
-    view: { room, players },
+    view: { room, players, me },
   } = useRoom();
   const { seats, ready, launches } = useModeView("SLOPSPIN");
   const aim = useRef<Vector | null>(null);
   const building = room.phase === "BUILD";
   const staging = room.phase !== "BATTLE";
   const open = !staging && at >= OPEN_RIM_MS;
+  const { remaining, untimed } = usePhaseCountdown();
   const cast = state.impacts.findLast(
     (e) =>
       (e.kind === "vortex" || e.kind === "comet") &&
       state.tops[e.seat].spin > 0 &&
       at - e.at < ULT_DELAY_MS + 490,
   );
-  const ghost = state.impacts.findLast(
-    (e) => e.kind === "ghost" && at - e.at < GHOST_DELAY_MS + 300,
-  );
-  const counter = state.impacts.findLast((e) => e.kind === "counter" && at - e.at < 600);
-  const feature = cast ?? ghost ?? counter;
-  const caster = feature && players.find((p) => p.id === seats[feature.seat]);
+  const cue =
+    cast ??
+    state.impacts.findLast(
+      (e) =>
+        (e.kind === "out" && at - e.at < 950) ||
+        (e.kind === "counter" && at - e.at < 700) ||
+        (e.kind === "shove" && at - e.at < 750),
+    );
+  const caster = cue && players.find((p) => p.id === seats[cue.seat]);
   const call = building
     ? "Build your top"
     : staging
@@ -195,78 +247,95 @@ function Stage({ events, state, at }: { events: Input[]; state: Battle; at: numb
       : state.over
         ? at >= BATTLE_MS
           ? "Time!"
-          : "Knockout"
+          : "Knockout!"
         : cast
           ? cast.kind
-          : ghost
-            ? "Ghost pulse"
-            : counter
-              ? "Counter!"
-              : open
-                ? "Ring out!"
-                : "Battle";
+          : cue?.kind === "out"
+            ? "Knocked out!"
+            : cue?.kind === "shove"
+              ? "Ghost hit!"
+              : cue
+                ? "Counter!"
+                : at < 800
+                  ? "Go!"
+                  : at >= ULT_READY_MS && at < ULT_READY_MS + 850
+                    ? "Ults ready"
+                    : open
+                      ? "Ring out!"
+                      : at >= OPEN_RIM_MS - 3000
+                        ? "Rim opens in " + Math.ceil((OPEN_RIM_MS - at) / 1000)
+                        : "";
   return (
     <section className={css.stage} data-film={!!cast && !state.over}>
       <Bowl events={events} seat={-1} aim={aim} />
-      <div className={css.headline} style={{ color: feature ? COLORS[feature.seat] : undefined }}>
-        {caster && !state.over && <span className={css.label}>{caster.name}</span>}
-        <h2 className={css.call} data-danger={open && !feature}>
-          {call}
-        </h2>
+      <div className={css.clock} data-host={!!me?.isHost}>
+        <span>
+          Round {room.round}/{room.totalRounds}
+        </span>
+        {!untimed && <strong data-urgent={remaining <= 5}>{remaining}</strong>}
       </div>
+      {call && (
+        <div
+          key={cue?.at ?? call}
+          className={css.headline}
+          style={{ color: cue ? COLORS[cue.seat] : undefined }}
+        >
+          {caster && !state.over && <span className={css.label}>{caster.name}</span>}
+          <h2 className={css.call} data-danger={open && !cue}>
+            {call}
+          </h2>
+        </div>
+      )}
       <div className={css.track}>
         {players.map((p, idx) => {
           const i = seats.indexOf(p.id);
           const top = state.tops[i];
           if (!top) return null;
-          const status = staging
-            ? ready[i]
-              ? "Locked in"
-              : building
-                ? "Choosing"
-                : "Aiming"
-            : !top.spin
-              ? launches[i]
-                ? "Ghost"
-                : "Missed launch"
-              : top.spin + "% spin";
+          const out = !staging && !top.spin;
           return (
             <div
               className={css.racer}
               key={p.id}
               data-seat={idx}
-              data-count={players.length}
-              data-out={!staging && !top.spin}
-              style={{ color: COLORS[i] }}
+              data-out={out}
+              style={{ "--team": COLORS[i] } as React.CSSProperties}
             >
-              <TopIcon seat={i} />
-              <div className={css.label}>
-                P{i + 1} · {p.score} {p.score === 1 ? "win" : "wins"}
+              <div className={css.id}>
+                <b>{i + 1}</b>
+                <strong className={css.name}>{p.name}</strong>
+                <span aria-label={p.score + " wins"}>★ {p.score}</span>
               </div>
-              <strong className={css.name}>{p.name}</strong>
-              <div className={css.bar}>
-                <div style={{ width: (staging ? (ready[i] ? 100 : 0) : top.spin) + "%" }} />
-              </div>
-              <b>{status}</b>
-              {!staging && top.spin > 0 && (
-                <div className={css.ultBadge} data-ready={at >= ULT_READY_MS && !top.ultAt}>
-                  {abilities[top.loadout.ult].name} ·{" "}
-                  {top.ultAt
-                    ? "Used"
-                    : at >= ULT_READY_MS
-                      ? "Ready"
-                      : Math.ceil((ULT_READY_MS - at) / 1000) + "s"}
-                </div>
+              {staging || out ? (
+                <b className={css.status}>
+                  {staging
+                    ? ready[i]
+                      ? "Locked in"
+                      : building
+                        ? "Choosing"
+                        : "Aiming"
+                    : !launches[i]
+                      ? "Missed launch"
+                      : top.ghost
+                        ? "Pulse armed"
+                        : canMove(top, at, { x: 0, y: 0 })
+                          ? "Ghost ready"
+                          : "Ghost"}
+                </b>
+              ) : (
+                <>
+                  <div className={css.spin}>
+                    <div className={css.bar}>
+                      <div style={{ width: top.spin + "%" }} />
+                    </div>
+                    <b>{top.spin}%</b>
+                  </div>
+                  <ChargeLights top={top} at={at} />
+                </>
               )}
             </div>
           );
         })}
       </div>
-      {staging && (
-        <p className={css.instructions}>
-          {building ? "Pick a Basic, Skill and Ult on your phone" : "Longer swipe, more spin"}
-        </p>
-      )}
     </section>
   );
 }
@@ -293,6 +362,25 @@ function Pad({
   const origin = useRef<{ x: number; y: number; id: number } | null>(null);
   const [power, setPower] = useState(0);
   const top = state.tops[mine];
+  // Distinct recharge pulses let players stay on the TV. Don't buzz for
+  // the opening unlock, reconnects or a clock jump across old events.
+  const previous = useRef(at);
+  useEffect(() => {
+    const last = previous.current;
+    previous.current = at;
+    if (!top || state.over || at - last > 500 || at <= last || document.hidden) return;
+    if (!top.spin) {
+      if (last < top.nextGhost && at >= top.nextGhost && canMove(top, at, { x: 0, y: 0 })) buzz(24);
+    } else if (last < ULT_READY_MS && at >= ULT_READY_MS && canMove(top, at, "ult"))
+      buzz([55, 45, 55]);
+    else if (
+      top.nextSkill >= SKILL_MS &&
+      last < top.nextSkill &&
+      at >= top.nextSkill &&
+      canMove(top, at, "skill")
+    )
+      buzz([15, 40, 15]);
+  }, [at, state.over, top]);
   if (!top) return null;
   const launch = room.phase === "LAUNCH";
   const locked = launch && ready[mine];
@@ -322,10 +410,12 @@ function Pad({
     const x = (((e.clientX - rect.left) * 2) / rect.width - 1) * EXTENT;
     const y = (((e.clientY - rect.top) * 2) / rect.height - 1) * EXTENT;
     if (ghost) {
+      const scale = Math.min(1, (RIM - 1) / (Math.hypot(x, y) || 1));
+      const target = { x: x * scale, y: y * scale };
+      aim.current = target;
       if (release) {
-        const scale = Math.min(1, (RIM - 1) / (Math.hypot(x, y) || 1));
         reset();
-        send({ x: x * scale, y: y * scale });
+        send(target);
       }
       return;
     }
@@ -366,7 +456,9 @@ function Pad({
               ? "Counter up"
               : at >= OPEN_RIM_MS
                 ? "Rim open"
-                : "Time your hits";
+                : at >= ULT_READY_MS && canMove(top, at, "ult")
+                  ? "Ult ready!"
+                  : "Time your hits";
   const hint = launch
     ? locked
       ? "Waiting for the other tops"
@@ -381,7 +473,7 @@ function Pad({
           : top.ghost
             ? "Pulse armed"
             : canAim
-              ? "Tap the ring to shove nearby tops"
+              ? "Drag to aim · Release to shove"
               : at + GHOST_DELAY_MS > BATTLE_MS
                 ? "Final clash"
                 : "Pulse in " + Math.max(1, Math.ceil((top.nextGhost - at) / 1000)) + "s"
@@ -392,11 +484,10 @@ function Pad({
             : at >= OPEN_RIM_MS
               ? "Knock rivals over the red rim"
               : "Your top targets the nearest rival";
-  const readyTimes = { basic: top.nextBasic, skill: top.nextSkill, ult: ULT_READY_MS };
   function ability(slot: Slot) {
     const id = top.loadout[slot];
     const spent = slot === "ult" && !!top.ultAt;
-    const wait = readyTimes[slot] - at;
+    const wait = nextReady(top, slot) - at;
     const enabled = canMove(top, at, slot);
     return (
       <button
@@ -423,7 +514,9 @@ function Pad({
         <b>{abilities[id].name}</b>
         <small>
           {spent
-            ? "Used"
+            ? casting
+              ? "Active"
+              : "Used"
             : wait > 0
               ? (Math.ceil(wait / 100) / 10).toFixed(1) + "s"
               : enabled
@@ -438,8 +531,9 @@ function Pad({
   const bowl = <Bowl seat={mine} events={events} aim={aim} />;
   return (
     <section className={css.phone} data-launch={launch || out} style={{ color: COLORS[mine] }}>
-      <div className={css.label}>
-        P{mine + 1} · {launch ? "Your top" : ghost ? "Knocked out" : top.spin + "% spin"}
+      <div className={css.identity}>
+        <b>P{mine + 1}</b>
+        <strong>{launch ? "Your top" : ghost ? "Knocked out" : top.spin + "% spin"}</strong>
       </div>
       <h2 className={css.call} aria-live="polite">
         {title}
@@ -455,6 +549,7 @@ function Pad({
           if (!e.isPrimary || e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           origin.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+          if (ghost) drag(e, false);
         }}
         onPointerMove={(e) => drag(e, false)}
         onPointerUp={(e) => drag(e, true)}

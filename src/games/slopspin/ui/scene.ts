@@ -47,6 +47,7 @@ function numberCap(seat: number) {
   ctx.font = "italic 1000 112px system-ui";
   ctx.fillText(String(seat + 1), 61, 61);
   const map = new CanvasTexture(canvas);
+  map.anisotropy = 4;
   map.colorSpace = SRGBColorSpace;
   const cap = new Mesh(new CircleGeometry(44, 32), new MeshBasicMaterial({ map }));
   cap.rotation.x = -Math.PI / 2;
@@ -65,7 +66,14 @@ function charge(now: number, at: number) {
 
 // A single virtual dolly. Overlapping ultimates share the frame: widen the
 // lens for their spread instead of cutting between two different subjects.
-function direct(camera: PerspectiveCamera, state: Battle, now: number, contacts: Vector4[]) {
+function direct(
+  camera: PerspectiveCamera,
+  state: Battle,
+  now: number,
+  contacts: Vector4[],
+  follow: { x: number; z: number; zoom: number; at: number },
+  staging: boolean,
+) {
   let focus = 0,
     total = 0,
     x = 0,
@@ -90,16 +98,37 @@ function direct(camera: PerspectiveCamera, state: Battle, now: number, contacts:
       spread = Math.max(spread, d * p.w);
     }
   }
-  const fit = Math.max(1, 1.56 / camera.aspect);
-  const wide = 4340 * fit;
+  // Keep the action in frame even at the near lip. Ease toward the pack
+  // rather than matching the instantaneous velocity of any one fighter.
+  let cx = 0,
+    cz = 0,
+    active = 0,
+    reach = 0,
+    kick = 0;
+  for (const top of state.tops) {
+    if (!top.spin || staging) continue;
+    active++;
+    cx += top.x;
+    cz += top.y;
+    reach = Math.max(reach, Math.hypot(top.x, top.y));
+    const air = (now - top.struckAt) / 180;
+    if (air >= 0 && air < 1) kick = Math.max(kick, Math.sin(Math.PI * air));
+  }
+  const followRate = 1 - Math.exp(-Math.min(80, Math.max(0, now - follow.at)) / 220);
+  follow.at = now;
+  follow.x += ((active ? cx / active : 0) - follow.x) * followRate;
+  follow.z += ((active ? cz / active : 0) - follow.z) * followRate;
+  follow.zoom += ((active ? ease((910 - reach) / 590) : 0) - follow.zoom) * followRate;
+  const fit = Math.max(1, 1.69 / camera.aspect);
+  const wide = (3360 - follow.zoom * 495 - kick * 76) * fit;
   const tight = Math.min(wide, (1370 - advance * 380 + spread * 3.2) * fit);
   const distance = wide + (tight - wide) * focus;
-  const elevation = 0.94 - focus * (0.2 + advance * 0.24);
-  const yaw = (advance - 0.5) * 0.81 * focus;
+  const elevation = 0.59 + 0.052 * Math.cos(now * 0.00068) - focus * 0.12 + kick * 0.012;
+  const yaw = 0.105 * Math.sin(now * 0.00058) * (1 - focus) + (advance - 0.5) * 0.81 * focus;
   const boom = distance * Math.cos(elevation);
-  const px = x * focus,
-    py = 79 * focus,
-    pz = z * focus + 12 * (1 - focus);
+  const px = x * focus + follow.x * 0.33 * (1 - focus);
+  const py = 79 * focus;
+  const pz = z * focus + (155 + follow.z * 0.31) * (1 - focus);
   camera.position.set(
     px + boom * Math.sin(yaw),
     py + distance * Math.sin(elevation),
@@ -109,13 +138,14 @@ function direct(camera: PerspectiveCamera, state: Battle, now: number, contacts:
   return focus;
 }
 
-export function createArena(canvas: HTMLCanvasElement, phone: boolean): Arena {
+export function createArena(canvas: HTMLCanvasElement, phone: boolean, victor?: number): Arena {
   // The host replaces this canvas with its flat renderer on unsupported devices.
   const context = canvas.getContext("webgl2", { antialias: true, alpha: phone });
   if (!context) throw new Error("WebGL2 unavailable");
   const renderer = new WebGLRenderer({ canvas, context });
   renderer.setClearColor("#0a1031", phone ? 0 : 1);
   const scene = new Scene();
+  const follow = { x: 0, z: 0, zoom: 0, at: 0 };
   const camera = phone
     ? new OrthographicCamera(-EXTENT, EXTENT, EXTENT, -EXTENT, 10, 9500)
     : new PerspectiveCamera(30, 1, 10, 13000);
@@ -134,6 +164,7 @@ export function createArena(canvas: HTMLCanvasElement, phone: boolean): Arena {
     renderer.setSize(w, h, false);
     if (camera instanceof PerspectiveCamera) {
       camera.aspect = w / h;
+      if (victor !== undefined) camera.setViewOffset(w, h, 0.245 * w, 0, w, h);
       camera.updateProjectionMatrix();
     }
   };
@@ -218,8 +249,17 @@ export function createArena(canvas: HTMLCanvasElement, phone: boolean): Arena {
         // Interrupted ultimates let go as the defeated top tumbles out.
         const hot = charge(t, top.ultAt) * (out ? ease(1 - (elapsed - out.at) / 200) : 1);
         const tumble = out ? (elapsed - out.at) / 620 : 0;
-        const h = (top.x ** 2 + top.y ** 2) * 0.00008;
-        contact.set(top.x, top.y, 1 - tumble, hot);
+        // A struck top lifts off the bowl, rocks on its spindle and lands
+        // with a smaller rebound. Never offset the phone's tap surface.
+        const age = (elapsed - top.struckAt) / 260;
+        const recoil =
+          phone || reduced || out || age < 0 || age >= 1.5
+            ? 0
+            : age < 1
+              ? 4 * age * (1 - age)
+              : 2.8 * (age - 1) * (1.5 - age);
+        const h = (top.x ** 2 + top.y ** 2) * 0.00008 + recoil * 108;
+        contact.set(top.x, top.y, 1 - tumble - recoil * 0.33, hot);
         rig.position.set(
           top.x + tumble * top.vx * 5,
           h + 1 + Math.sin(tumble * Math.PI) * 347,
@@ -232,11 +272,17 @@ export function createArena(canvas: HTMLCanvasElement, phone: boolean): Arena {
         const lean = reduced
           ? 0
           : Math.cos(angle * 0.39) * (staging ? 0.08 : 0.065 + (100 - top.spin) * 0.0017);
-        rig.rotation.z = lean + top.x * 0.00013;
-        rig.rotation.x = -0.00013 * top.y + 8.2 * tumble;
+        rig.rotation.z = lean + top.x * 0.00013 - recoil * Math.sin(angle) * 0.32;
+        rig.rotation.x = -0.00013 * top.y + 8.2 * tumble + recoil * Math.cos(angle) * 0.35;
       });
-      look.uniforms.closeup.value =
-        camera instanceof PerspectiveCamera ? direct(camera, state, t, look.contacts) : 0;
+      if (victor !== undefined) {
+        const turn = 0.48 * Math.sin(t * 0.00087);
+        camera.position.set(555 * Math.sin(turn), 466, 555 * Math.cos(turn));
+        camera.lookAt(0, 79, 0);
+        look.contacts[victor].w = 0.8;
+      } else if (camera instanceof PerspectiveCamera) {
+        look.uniforms.closeup.value = direct(camera, state, t, look.contacts, follow, !!staging);
+      }
       effects.draw(state, elapsed, staging, seat, aim, reduced);
       renderer.render(scene, camera);
     },

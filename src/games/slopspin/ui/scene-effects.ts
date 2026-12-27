@@ -261,10 +261,10 @@ export class Effects {
     if (reduced || kind === "rush" || kind === "hook" || kind === "shove" || kind === "rail")
       return;
     const tint = kind === "counter" ? ice : kind === "out" ? c : fire;
-    const range = kind === "hit" ? 310 : 530;
+    const range = kind === "hit" ? 380 : 540;
     for (let i = 0; i < 21; i++) {
       const d = range * (0.5 + 0.55 * ((i * 0.38) % 1));
-      const h = 95 + Math.sin(life * Math.PI) * (i % 3) * 102;
+      const h = 105 + Math.sin(life * Math.PI) * (i % 4) * 108;
       this.streak(
         hit,
         i % 3 ? tint : white,
@@ -272,7 +272,7 @@ export class Effects {
         i * 2.4,
         life * d,
         Math.sqrt(life) * d + 48,
-        11,
+        15,
         h,
         h - 59,
       );
@@ -299,6 +299,12 @@ export class Effects {
     this.count = 0;
     this.size = 0;
     state.tops.forEach((top, i) => {
+      if (!top.spin && i === mine && !staging && aim) {
+        // The exact blast footprint stays under your thumb until release.
+        this.arc(aim, paints[i], 0.25, GHOST_RADIUS / 2, GHOST_RADIUS - 2);
+        this.arc(aim, white, 0.96, GHOST_RADIUS, 14);
+        this.arc(aim, paints[i], 1, 47, 19);
+      }
       if (staging ? staging[i] === null : !top.spin) return;
       const c = paints[i];
       const age = top.ultAt ? time - top.ultAt : Infinity;
@@ -317,6 +323,10 @@ export class Effects {
         }
       } else if (mine >= 0 && !staging) {
         this.arc(top, c, 0.9, 157, 12, -TAU / 4, (TAU * top.spin) / 100);
+      }
+      if (mine < 0) {
+        this.arc(top, c, 0.62, 114, 22);
+        if (!reduced) this.arc(top, c, 0.75, 134, 11, time * 0.012, 3, 94, 0, 14, true);
       }
       if (staging?.[i]) this.arc(top, c, 0.86, 151, 18);
       if (top.guardUntil > state.at) {

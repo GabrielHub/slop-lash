@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { rankBy } from "@/games/core/player-rankings";
 import { GAME_META } from "@/games/meta";
 import { modeOf, useModeView, useRoom } from "@/room/context";
@@ -7,7 +8,7 @@ import { useGrowthCue } from "@/room/effects";
 import type { GameUi } from "@/room/game-ui";
 import { useMoment } from "@/room/moment";
 import { tutorial } from "../tutorial/entry";
-import { Arena } from "./arena";
+import { Arena, Bowl } from "./arena";
 import { COLORS } from "./draw";
 import { TopIcon } from "./top-icon";
 import css from "./spin.module.css";
@@ -16,7 +17,8 @@ function Scoreboard({ phone }: { phone: boolean }) {
   const {
     view: { room, players, me },
   } = useRoom();
-  const { seats, winners, spin } = useModeView("SLOPSPIN");
+  const aim = useRef(null);
+  const { seats, winners, spin, events } = useModeView("SLOPSPIN");
   const final = room.status === "FINISHED";
   const ranks = rankBy(players, (p) => {
     const seat = seats.indexOf(p.id);
@@ -41,10 +43,10 @@ function Scoreboard({ phone }: { phone: boolean }) {
   );
 
   return (
-    <section className={css.results}>
+    <section className={css.results} data-victory={!!winner && !phone}>
       {winner && !phone && (
         <div className={css.trophy} aria-hidden="true">
-          <TopIcon seat={seats.indexOf(winner.id)} />
+          <Bowl seat={-1} events={events} aim={aim} victor={seats.indexOf(winner.id)} />
         </div>
       )}
       <span className={css.label}>
@@ -111,6 +113,10 @@ export const slopspinUi: GameUi = {
   tagline: GAME_META.SLOPSPIN.tagline,
   theme: GAME_META.SLOPSPIN.theme,
   ambient: "stars",
+  chrome: ({ room }) => ({
+    stageRail: room.status === "LOBBY" || room.phase === "TUTORIAL",
+    phoneBar: true,
+  }),
   tutorial,
   howTo: ["Pick three abilities", "Swipe to launch and tap to attack", "Out? Plant ghost pulses"],
   Stage: () => <Screen phone={false} />,

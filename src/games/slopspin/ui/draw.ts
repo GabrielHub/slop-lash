@@ -339,6 +339,15 @@ export function drawBattle(
     ctx.restore();
   });
 
+  if (aim && !ready && mine >= 0 && !state.tops[mine].spin) {
+    ctx.save();
+    ctx.translate(aim.x, aim.y);
+    disk(ctx, GHOST_RADIUS, COLORS[mine] + "33");
+    ring(ctx, GHOST_RADIUS, 10, "#ffffff");
+    ring(ctx, 44, 12, COLORS[mine]);
+    ctx.restore();
+  }
+
   for (let index = state.impacts.length - 1; index >= 0; index--) {
     const hit = state.impacts[index];
     if (time - hit.at > GHOST_DELAY_MS + 350) break;
