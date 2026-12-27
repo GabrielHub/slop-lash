@@ -12,7 +12,7 @@
 // hit stop, slow motion or pause running), and PhaseScene on every phase
 // cover. `debtMs` tells a scene how far behind the server it is.
 
-/** Hit stop length, in rendered frames (spec 6: four frozen frames). */
+/** Hit stop length, in rendered frames (docs/slopfight.md section 6: four frozen frames). */
 export const HIT_STOP_FRAMES = 4;
 
 export interface SlowMoOptions {

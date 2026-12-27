@@ -1,7 +1,7 @@
 import { QUIZSLOP_TOPIC_CATALOG } from "./config/topic-catalog";
 import { SHIPPABLE_COMEDY_RATINGS, type QuizslopCatalogTopic } from "./types";
 
-/** Complete production gate shared by offers, selection, materialization, and AI evidence. */
+/** Complete production gate shared by lobby offers and deck selection. */
 export function isShippableCatalogTopic(topic: QuizslopCatalogTopic): boolean {
   return (
     !topic.retired &&

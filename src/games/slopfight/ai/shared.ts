@@ -2,7 +2,7 @@ import type { AiProviderKeys } from "@/lib/ai-gateway";
 import type { AiCallRecord, AiFailReason, AiRunResult, LanguageModelInstance } from "@/lib/ai/run";
 import { decodeXmlEntities } from "@/lib/ai/xml";
 
-/** SlopFight's model in every room, Free Play included (build decision 12). */
+/** SlopFight's model in every room, Free Play included (docs/slopfight.md section 5). */
 export const SLOPFIGHT_MODEL_ID = "anthropic/claude-haiku-5.5";
 /** The better model a failed Haiku call falls back to, never a template. */
 export const SLOPFIGHT_FALLBACK_MODEL_ID = "anthropic/claude-sonnet-5.5";

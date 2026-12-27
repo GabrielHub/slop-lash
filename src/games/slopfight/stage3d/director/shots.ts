@@ -1,4 +1,4 @@
-// The shot catalog (spec section 10). A shot is a solver that writes a camera
+// The shot catalog (docs/slopfight.md section 10). A shot is a solver that writes a camera
 // pose every frame from the arena's Cam_* anchors, the shot's targets and its
 // age. Solvers are pure functions of their inputs plus a small per-shot state
 // (springs), so the director can cut between them freely.

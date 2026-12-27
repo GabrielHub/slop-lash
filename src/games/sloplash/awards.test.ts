@@ -75,7 +75,7 @@ function seats(rounds: SloplashRound[], scores: Record<string, number> = {}): Aw
   }));
 }
 
-/** The spec's five-player game (§6). */
+/** A full five-player game. */
 const ROUND_ONE: Spec[] = [
   ["r1-dentist", [["ong", true], ["amy", false]], []],
   [

@@ -31,8 +31,8 @@ import { useSlopfight } from "./shared";
 // increasing `seq` (a retried batch keeps its seq, so it is a no-op if it
 // already landed), retried with backoff on transport errors. On mount the
 // layer is restored from the server, so a reload or a reconnect keeps the
-// drawing. The room view carries no strokes while a game runs (build plan
-// decision 5), so the phone reads its own once from `play.myStrokes` (only
+// drawing. The room view carries no strokes while a game runs (docs/slopfight.md
+// section 14), so the phone reads its own once from `play.myStrokes` (only
 // this seat's rows, up to this layer); a view that does carry them
 // (`doodles`, as in the fixtures) is used instead.
 

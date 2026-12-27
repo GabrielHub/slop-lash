@@ -116,7 +116,7 @@ export class StageServices {
   }
 
   /**
-   * One meaningful contact, the whole feel package at once (spec 6): hit stop
+   * One meaningful contact, the whole feel package at once (docs/slopfight.md section 6): hit stop
    * (four frozen frames), the impact frame (one white flash + radial lines),
    * shake scaled by `strength`, and for a big hit a slow-motion window and a
    * punch-in. Scenes still choose the shot (e.g. request impact_pop).

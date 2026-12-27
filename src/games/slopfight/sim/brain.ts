@@ -1,5 +1,5 @@
-// The fighter brain: a small behaviour controller read from the sheet (spec
-// section 8 "Brains"). It thinks every few hundred ms and picks an intent
+// The fighter brain: a small behaviour controller read from the sheet
+// (docs/slopfight.md section 8, "Brains"). It thinks every few hundred ms and picks an intent
 // (approach, circle, feint, retreat, idle) or commits to one of its three
 // moves by situation: Strike at mid range, Grapple close when the opponent is
 // recovering, Trick when the opponent commits. Temperament, traits and Chaos

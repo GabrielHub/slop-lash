@@ -9,10 +9,18 @@ checked-in schemas remain the source of truth for implementation details.
 
 ### Next.js and React
 
-Next.js 16.4 and React 19 own routing, rendering, layouts, and browser UI. The
+Next.js 16.5 and React 19 own routing, rendering, layouts, and browser UI. The
 root Convex provider creates the browser client from `NEXT_PUBLIC_CONVEX_URL`.
-Every room screen reads one subscription, `views.room`, through the room
-provider in `src/room/`, rather than keeping a parallel client cache.
+Every room screen reads one main subscription through the room provider
+(`src/room/context.tsx`) rather than keeping a parallel client cache:
+`views.room` for hosts and players, or `views.watch` for a TV opened from the
+room code alone. A few fast-moving or heavy feeds have their own narrow queries.
+
+SlopFight's champion sheets are one of those: `slopfight/stage.sheets` sends
+them, and `RoomProvider` merges them into the view, so a bet never resends them.
+A screen that is only a phone's controller subscribes with
+`surface: "controller"`, and SlopFight then leaves out what only the stage
+draws, such as the fight's event log and the standings.
 
 Use the hook that matches the operation:
 
@@ -64,19 +72,26 @@ Games advance in one of three ways:
 - The host presses next.
 
 Each path checks the phase generation, so a double tap, a late timer, or a
-stale vote can never advance twice. Existing presence heartbeats also run room
-maintenance at most once every 15 seconds across all tabs. Maintenance shares
-one roster read to settle phases waiting on absent players and to hand host
-controls to a present player after the host has been gone for about 30 seconds.
-Its throttle lives in `roomMaintenance`, separate from `games`, so checking it
-does not invalidate room views. A newly occupied room or a returning participant
-gets a 15-second resume grace period, so the first returning phone cannot settle
-a vote before the other phones reconnect. Finished rooms retain host failover
-for 30 minutes (`REMATCH_WINDOW_MS`) while they are still the room's live game, keeping
-"Play again" available to the remaining players. A five-minute safety sweep
-uses the deadline index to recover missed ticks; idle lobbies and results do
-not receive scheduled maintenance. If a mode throws while advancing, the engine
-ends the game rather than leaving the room stuck.
+stale vote can never advance twice.
+
+Each host or player tab sends a presence heartbeat every 5 seconds, or every 30
+once its game has been finished for more than 30 minutes. The reply carries the
+server clock, which countdowns run on. A TV opened from the room code alone has
+no heartbeat; it samples that clock on its own, and not while its tab is hidden.
+
+Heartbeats also run room maintenance at most once every 15 seconds across all
+tabs. Maintenance shares one roster read to settle phases waiting on absent
+players and to hand host controls to a present player after the host has been
+gone for about 30 seconds. Its throttle lives in `roomMaintenance`, separate
+from `games`, so checking it does not invalidate room views. A newly occupied
+room or a returning participant gets a 15-second resume grace period, so the
+first returning phone cannot settle a vote before the other phones reconnect.
+Finished rooms retain host failover for 30 minutes (`REMATCH_WINDOW_MS` in
+`src/games/core/constants.ts`) while they are still the room's live game,
+keeping "Play again" available to the remaining players. A five-minute safety
+sweep uses the deadline index to recover missed ticks; idle lobbies and results
+do not receive scheduled maintenance. If a mode throws while advancing, the
+engine ends the game rather than leaving the room stuck.
 
 ### Play again
 
@@ -124,11 +139,16 @@ A game's UI is a `GameUi` (`src/room/game-ui.ts`, registered in
 - `Stage` is the shared big screen.
 - `Controller` is one player's phone.
 
-Only the room shell imports the game UI registry. `RoomFrame` selects the UI
-and supplies it through `GameUiProvider`; shared room components read it with
-`useGameUi`. Games can reuse those components without a circular import back
-through the registry. Keep that boundary intact: the former cycle broke
-countdown imports in optimized production bundles even when dev fixtures passed.
+The registry loads each game's screens as a separate chunk, so a room downloads
+only the game it plays. `RoomFrame` waits for that chunk behind a Suspense
+boundary and supplies the UI through `GameUiProvider`. Joining, hosting, and
+opening a room with a stored seat start the download early.
+
+Shared room components read the UI with `useGameUi`, not from the registry, so
+games can import them without a cycle back through it. Nothing in the room shell
+may statically import a game's `ui/` or `tutorial/`, and neither the shell nor a
+game's screens may statically reach zod, three.js, or the fight sim.
+`src/room/static-imports.test.ts` checks this.
 
 The shared shell (`src/room/shell.tsx`) owns the header, countdown, lobby, host
 controls, reconnects, and final-screen footer. It composes the screens on
@@ -180,11 +200,13 @@ along with, and SlopFight is a fight-night promo.
   types, cues (`cues.word("type", "send")` is when that word is said), easings
   and closed-form springs. `clock.tsx` and `kit.tsx` hold sequences, camera,
   stamps, phones and wipes. `player.tsx` runs the playhead, captions, chapters,
-  voice and sound cues. `registry.ts` maps each game to its entry.
-- `src/games/<game>/tutorial/` holds each game's `script.ts` (the voice-over,
-  one id per line), `timing.ts` (when every word is said) and `scene.tsx`
-  (loaded only where it draws). Scenes key every beat off cues, never off
-  typed-in seconds, so a re-recorded voice moves the picture with it.
+  voice and sound cues. `registry.ts` loads a game's entry for the how-to-play
+  page; a room reads it from `GameUi.tutorial`.
+- `src/games/<game>/tutorial/` holds each game's `entry.ts` (what the page and
+  the room import), `script.ts` (the voice-over, one id per line), `timing.ts`
+  (when every word is said) and `scene.tsx` (loaded only where it draws). Scenes
+  key every beat off cues, never off typed-in seconds, so a re-recorded voice
+  moves the picture with it.
 - The voice is pre-recorded with ElevenLabs: `vp run tutorials:voice [game]`
   (`scripts/tutorials/voice.ts`) renders the script as one performance, cuts
   and paces the lines, forced-aligns every word to the final MP3, and writes
@@ -202,6 +224,17 @@ along with, and SlopFight is a fight-night promo.
   `node scripts/tutorials/frames.mjs <game> --every 1 --sheet` captures frames
   for review (`--query live=4` passes that on).
 
+### Sounds and static assets
+
+Reference files in `public/sfx`, `public/models`, `public/fonts`, and
+`public/tutorials` through `assetUrl()` (`src/lib/asset-url.ts`). It adds a hash
+of the directory's contents, computed in `next.config.ts`, and production serves
+any URL there with a `v` query as immutable for a year. A tutorial's `voice.mp3`
+carries its own hash, written into `timing.ts`.
+
+Only a live stage fetches the shared sounds ahead of time (`warmSharedSounds`).
+A phone fetches each one when it first plays.
+
 ### Convex data and functions
 
 Convex stores rooms, sessions, players, rounds, prompts, responses, votes,
@@ -209,10 +242,10 @@ reactions, generation jobs, usage, mode state, and leaderboard projections.
 Queries use bounded indexed reads. Mutations keep related state transitions
 atomic, and actions delegate persistence back to guarded mutations.
 
-The deployment is greenfield. No legacy database records are imported or read
-at runtime. Completed Slop-Lash data is retained for recap and leaderboard
-history; scheduled cleanup targets expired credentials, stale lobbies,
-abandoned games, and transient completed modes without deleting active rooms.
+The deployment is greenfield. No legacy database records are imported or read at
+runtime. Finished SlopLash and SlopFight games are kept for their recaps;
+scheduled cleanup targets expired credentials, stale lobbies, abandoned games,
+and finished games of the other modes without deleting active rooms.
 
 ## Convex Components
 
@@ -236,18 +269,43 @@ Drawing input is
 bounded by shared stroke and point limits so a full room remains within
 Convex's document and response budgets.
 
+SlopFight fights run on the server. As soon as both champions and the matchup
+notes are settled, `convex/slopfight/fightSim.ts` runs the deterministic sim and
+stores the outcome, which clients receive only once the FIGHT phase starts. Each
+stage then replays the same sim from the fight's `startsAt`; no client reports a
+result. If the sim fails twice, the fight's seed picks the winner.
+
 SlopFight crowd taps update a small `slopFightHype` row. Only the live stage
 subscribes to those counters; results and early game endings snapshot them into the fight record.
 This keeps cosmetic taps from rewriting replay sheets and simulation results
 or invalidating every player's full room view. The stage reads drawing batches
-through their game index, without subscribing to unrelated fighter changes.
+in pages, per fighter, without subscribing to fighter rows.
 
-SlopLash voting reactions and QuizSlop reveal reactions also have small live
-queries consumed only by reaction controls and effects. These queries check the
-room and phase generation and return anonymous emoji events. Full room views
-exclude the live reaction range; SlopLash loads reactions for attribution once
-the matchup is revealed. Reaction effects wait for their initial snapshot so
-reloading does not replay old events.
+SlopLash voting reactions and QuizSlop reveal reactions each have two small live
+queries. The stage's effects read everyone's reactions as anonymous emoji events
+(`sloplash/reactions.live`, `quizslop/play.reactions`). A player's reaction
+buttons read only the emojis that player sent (`sloplash/reactions.mine`,
+`quizslop/play.myReactions`). All four check the room and phase generation. Full
+room views exclude the live reaction range; SlopLash loads reactions for
+attribution once the matchup is revealed. Reaction effects wait for their
+initial snapshot so reloading does not replay old events.
+
+## Convex Usage
+
+Development and production deployments share the team's usage allowance, and
+Database I/O is the tightest limit.
+
+- A query re-runs, and reads its documents in full, whenever one of them
+  changes. Returning fewer fields saves bandwidth but not reads, so keep
+  frequent writes and heavy fields in their own rows and queries.
+- Use `vp test` and the `/dev/ui` fixtures for routine work. A live room on a
+  local frontend still uses the cloud development deployment and AI credits;
+  end test rooms and close their tabs.
+- `vp exec convex insights --details --json` lists write conflicts and
+  resource-limit problems from the last 72 hours (add `--prod` for production).
+  The Convex dashboard has the usage breakdown by function.
+- To judge a fix, compare the same functions over equal intervals before and
+  after it ships. The monthly total never goes down.
 
 ## AI Boundary
 
@@ -276,10 +334,14 @@ Gateway key is set; without it, or when Jev fails, Haiku casts them
 (`castBallots` in `src/games/sloplash/ai.ts`). Each call records its usage
 under the model that answered.
 
-Slop-Lash narration is a hybrid pipeline: deterministic cues preserve prompts
-and jokes verbatim, while selected transitions use a short bounded text-model
-pass before speech synthesis. The host client queues complete speech clips in
-event order and drops stale waiting work only when its bounded queue is full.
+SlopLash and SlopFight have a narrator, voiced through `convex/narrator.ts` and
+played on the host's screen. The action converts the speech model's WAV to mono
+MP3 (`src/lib/wav-to-mp3.ts`) before sending it, and a muted host requests no
+narration. SlopFight's lines are spoken verbatim. SlopLash narration is a hybrid
+pipeline: deterministic cues preserve prompts and jokes verbatim, while selected
+transitions use a short bounded text-model pass before speech synthesis. Its
+host client queues complete speech clips in event order and drops stale waiting
+work only when its bounded queue is full.
 
 The browser receives no provider secrets. Its only required backend setting is
 `NEXT_PUBLIC_CONVEX_URL`, which identifies the public Convex deployment.
@@ -302,4 +364,4 @@ and `vp run start`. Direct `vp dev`, `vp build`, and `vp preview` invoke Vite an
 are not substitutes for the Next.js commands.
 
 For setup, environment variables, and the full command table, see the
-[project README](../README.md#getting-started).
+[project README](../README.md#running-locally).

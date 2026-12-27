@@ -1,4 +1,4 @@
-// Procedural animation for one creature (spec section 9). Every frame it turns
+// Procedural animation for one creature (docs/slopfight.md section 9). Every frame it turns
 // the driver (position, facing, velocity, the sim's animation hint, optional
 // physics proxies) into one matrix per bone, mapping rest creature space to
 // the creature's parent space; the renderer feeds them to the skinned mesh.

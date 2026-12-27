@@ -1,4 +1,4 @@
-// SlopFight's deterministic fight sim (build plan contract 3.4). No DOM, no
+// SlopFight's deterministic fight sim (docs/slopfight.md section 8). No DOM, no
 // three.js, no React: the same module runs in a Convex Node action (the
 // canonical outcome), in the browser stage (live playback) and in vitest.
 

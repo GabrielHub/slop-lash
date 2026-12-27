@@ -1,7 +1,7 @@
 // Quality tiers. The stage targets 60 fps at 1080p on the development machine
 // and 30 fps on a budget Chromebook or smart-TV browser. When it cannot keep
-// up, it gives things back in the spec's order (section 7, Performance
-// budget): post effects first, shadow resolution second, mesh resolution
+// up, it gives things back in the order of docs/slopfight.md section 7
+// (Performance budget): post effects first, shadow resolution second, mesh resolution
 // third. The ladder below is that order, one rung at a time; `?quality=`
 // pins a tier, otherwise the stage starts on `high` and steps down a rung
 // whenever frame time stays over budget. It never steps back up by itself

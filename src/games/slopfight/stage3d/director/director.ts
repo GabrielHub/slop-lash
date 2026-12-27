@@ -1,6 +1,6 @@
 // The camera director: a shot-based system that scenes drive with requests.
 //
-// Rules (spec section 10):
+// Rules (docs/slopfight.md section 10):
 // - Hard cuts on events. A request cuts immediately unless the current shot
 //   is younger than the minimum shot length (1.2 s), in which case it waits
 //   (briefly, `ttl`) and cuts the moment the minimum passes. `force` skips the

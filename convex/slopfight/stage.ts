@@ -7,8 +7,8 @@ import { findHype, loadFighters } from "./data";
 import { championValidator, partValidator, strokeBatchFields } from "./tables";
 import { fighterSheets } from "./view";
 
-// The stage's own subscriptions (build plan decision 5): the heavy, fast-moving
-// data that stays out of `views.room`, so phones drawing at 4 Hz, forges
+// The stage's own subscriptions (docs/slopfight.md section 14): the heavy,
+// fast-moving data that stays out of `views.room`, so phones drawing at 4 Hz, forges
 // streaming parts and players typing never resend the room view to every
 // client. Like `views.watch`, they take the room code: a TV watches without a
 // seat. They carry only what the shared screen shows anyway, and each reads

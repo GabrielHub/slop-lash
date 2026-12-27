@@ -1,9 +1,8 @@
 /**
  * QuizSlop rejected boundary catalog: concrete examples of questions that must
- * NOT ship, one or more per rejection reason (see docs "Catalog and calibration
- * responsibilities" and the rejected-voice table under "Catalog and
- * generated-content standard"). These are prompt and regression guidance for
- * the generator and reviewers, not playable content.
+ * NOT ship, one or more per rejection reason (see "Rejected voice" in
+ * docs/quizslop-game-mode.md). These are guidance for authors and reviewers,
+ * not playable content.
  */
 import type { QuizslopRejectedExample } from "../types";
 

@@ -1,11 +1,11 @@
 /// <reference types="node" />
 "use node";
 
-// The one door from the SlopFight backend to the Forge and Sim workstreams'
-// modules (contracts 3.4 and 3.5): the call wrappers in src/games/slopfight/ai/,
-// the rasterizer in src/games/slopfight/raster.ts and the fight sim in
-// src/games/slopfight/sim/. Node-only callers (forge.ts, fightSim.ts,
-// runners.ts) import from here and nowhere else; tests mock this file.
+// The one door from the SlopFight backend to the modules that need Node: the
+// call wrappers in src/games/slopfight/ai/, the rasterizer in
+// src/games/slopfight/raster.ts and the fight sim in src/games/slopfight/sim/.
+// Node-only callers (forge.ts, fightSim.ts, runners.ts) import from here and
+// nowhere else; tests mock this file.
 
 import { deflateSync } from "node:zlib";
 import { renderDoodlePng as rasterPng } from "../../src/games/slopfight/raster";
@@ -13,7 +13,7 @@ import type { FightInput, FightOutcome } from "../../src/games/slopfight/sim";
 import type { StrokeBatch } from "../../src/games/slopfight/strokes";
 
 // ---------------------------------------------------------------------------
-// AI wrappers (contract 3.5)
+// AI wrappers
 // ---------------------------------------------------------------------------
 
 export {
@@ -32,7 +32,7 @@ export {
 } from "../../src/games/slopfight/ai";
 
 // ---------------------------------------------------------------------------
-// Rasterizer (Forge workstream): strokes -> PNG bytes, with Node's zlib
+// Rasterizer: strokes -> PNG bytes, with Node's zlib
 // ---------------------------------------------------------------------------
 
 /**
@@ -44,7 +44,7 @@ export function renderDoodlePng(batches: readonly StrokeBatch[], layer: number):
 }
 
 // ---------------------------------------------------------------------------
-// Fight sim (contract 3.4)
+// Fight sim
 // ---------------------------------------------------------------------------
 
 export type { FightEvent, FightInput, FightOutcome, Rapier } from "../../src/games/slopfight/sim";

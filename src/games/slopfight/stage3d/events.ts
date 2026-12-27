@@ -1,5 +1,5 @@
 // Stage beats as typed events, so sound (and anything else) can lock to
-// motion: "a visual beat without a sound is a bug" (spec 6). The stage core
+// motion: "a visual beat without a sound is a bug" (docs/slopfight.md section 6). The stage core
 // emits these; scenes and the audio layer subscribe.
 
 import type { ShotId } from "./director/shots";

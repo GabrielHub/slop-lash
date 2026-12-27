@@ -1,6 +1,6 @@
 "use client";
 
-// Contact shadows so nothing floats (spec 7): a soft dark pool under anything
+// Contact shadows so nothing floats (docs/slopfight.md section 7): a soft dark pool under anything
 // standing on the platform, rendered from below by an orthographic depth pass
 // and blurred. Only solid shadow casters enter the capture, after animation;
 // the receiver follows the actual platform (including the kitchen sink hole).

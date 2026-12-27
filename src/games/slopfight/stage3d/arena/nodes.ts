@@ -1,5 +1,5 @@
 // The arena's named-node registry. The Blender sets follow a node contract
-// (scripts/slopfight/blender/README.md, spec section 13); code reads nodes by
+// (scripts/slopfight/blender/README.md, docs/slopfight.md section 13); code reads nodes by
 // name only through this file. Everything is captured as a world transform
 // once the set is loaded (sets are static), plus the live Object3D for
 // anything that needs to parent to it.

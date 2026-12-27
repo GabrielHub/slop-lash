@@ -1,6 +1,6 @@
 "use client";
 
-// The stage's own data feeds (build plan decision 5): easel strokes, the
+// The stage's own data feeds (docs/slopfight.md section 14): easel strokes, the
 // foundry's streamed parts and the describers' typing stay out of the room
 // view, so phones drawing at 4 Hz, forges streaming parts and players typing
 // never resend the view to every client.

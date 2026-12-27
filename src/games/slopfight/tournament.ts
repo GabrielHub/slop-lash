@@ -2,8 +2,8 @@
 // the human count. Pure and headless; the Convex mode stores what it returns.
 //
 // Slots: humans take slots 0.. in join order, the house fills the rest.
-// Rounds 1 and 2 are qualifiers with fixed pairings by human count (spec
-// section 3, "Pairings by human count"): no human meets the same opponent twice
+// Rounds 1 and 2 are qualifiers with fixed pairings by human count
+// (docs/slopfight.md section 3, "Pairings by human count"): no human meets the same opponent twice
 // before the Final. Round 3 is the third-place fight (step 0) and then the
 // Final (step 1), seeded by fight record, never by player points.
 

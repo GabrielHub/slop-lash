@@ -1,7 +1,7 @@
 /**
  * Reviewed QuizSlop topic catalog. Authored content for the party-trivia mode;
- * see docs/quizslop-game-mode.md ("Reviewed topic catalog", "Question Content
- * Contract"). Every fact carries retained source evidence.
+ * see docs/quizslop-game-mode.md ("Question Content Contract", "Reviewed topic
+ * catalog"). Every fact carries retained source evidence.
  *
  * Canonical keys and source hashes are frozen digests. Catalog tasks re-derive
  * them and fail on mismatch. Human factual/comedy approval remains an explicit

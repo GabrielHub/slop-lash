@@ -63,7 +63,7 @@ import {
 } from "./jobs";
 
 /**
- * SlopFight phases (build plan 3.6):
+ * SlopFight phases (docs/slopfight.md section 14):
  *
  *   BUILD → FOUNDRY? → ROSTER → [FACE_OFF → FIGHT → RESULT] × 2 → STANDINGS →
  *   UPGRADE → FOUNDRY? → ROSTER → … → round 3: third place, then the Final → FINAL

@@ -1,4 +1,4 @@
-// Public types of the fight sim (build plan contract 3.4). Pure data: the
+// Public types of the fight sim (docs/slopfight.md section 8). Pure data: the
 // server stores FightOutcome on the fight row, the stage replays FightSim.
 
 import type { ArenaId } from "../arenas";

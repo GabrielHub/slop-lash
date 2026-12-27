@@ -1,4 +1,4 @@
-// The Voice service on the stage (build plan decision 9: The Voice is always
+// The Voice service on the stage (docs/slopfight.md section 5: The Voice is always
 // captioned in the scene; TTS plays only where the narrator is allowed).
 //
 // One `Voice(gameSeed)` per game (narration.ts) writes the lines; this

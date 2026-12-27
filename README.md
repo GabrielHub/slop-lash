@@ -15,11 +15,12 @@ room code.
 | SlopFight | 2-4     | Doodle a fighter. Watch it brawl on a shared 3D stage.                 |
 
 Player limits come from each game's constants in `src/games/`. AI players are
-available in SlopLash and MatchSlop; QuizSlop has none. The SlopLash narrator
-is optional and needs the host password.
+available in SlopLash and MatchSlop. In SlopFight, house champions fill the
+empty seats. The narrator (SlopLash and SlopFight) is optional and needs the
+host password.
 
 Game specs: [QuizSlop](docs/quizslop-game-mode.md),
-[SlopFight](docs/plans/slopfight.md). Each game also has a narrated
+[SlopFight](docs/slopfight.md). Each game also has a narrated
 how-to-play video at `/how-to-play`.
 
 ### Free Play
@@ -32,7 +33,7 @@ no narrator. `FREE_PLAY_DAILY_GAME_LIMIT` caps free rooms per UTC day (default
 
 ## Stack
 
-- Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4
+- Next.js 16.5 (App Router), React 19, TypeScript, Tailwind CSS 4
 - Convex for the backend, database, and realtime data (with the Presence and
   Workpool components)
 - AI SDK through the Vercel AI Gateway; Claude models call the Anthropic API
@@ -96,8 +97,8 @@ no narrator. `FREE_PLAY_DAILY_GAME_LIMIT` caps free rooms per UTC day (default
 
 Development Convex deployments share the team's usage allowance. For routine UI
 work, use the fixtures at `/dev/ui` (add `?layout=` to pick the stage,
-controller, or docked view) instead of live rooms. See the
-[Convex usage audit](docs/convex-usage-audit.md).
+controller, or docked view) instead of live rooms. See
+[Convex usage](docs/architecture.md#convex-usage).
 
 ### Commands
 
@@ -117,6 +118,15 @@ Run `package.json` scripts with `vp run <script>`. Bare `vp dev`, `vp build`, an
 | `vp run convex:codegen`     | Regenerate `convex/_generated/` without syncing |
 | `vp run check:theme-colors` | Theme-color guardrail                           |
 
+Content scripts:
+
+| Command                                     | Purpose                                                                                     |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `vp run quizslop:catalog:validate`          | Check the QuizSlop catalog's structure                                                      |
+| `vp run quizslop:catalog:validate-approved` | The same, and fail on content nobody has approved                                           |
+| `vp run quizslop:catalog:review`            | Write the catalog to `output/quizslop-catalog-review.md` for review                         |
+| `vp run tutorials:voice [game]`             | Re-record how-to-play voices; needs `ELEVENLABS_API_KEY` in the environment or `.env.local` |
+
 `scripts/room-start-smoke.mjs` is a browser smoke test that creates a Free Play
 room for each game against a production build. It spends real AI credits and
 daily Free Play slots; read the header of the script before running it.
@@ -124,14 +134,15 @@ daily Free Play slots; read the header of the script before running it.
 ## Architecture
 
 Convex is the source of truth. React reads and writes through Convex hooks
-(`useQuery`, `useMutation`, `useAction`) rather than REST routes, and every room
-screen subscribes to a single `views.room` query.
+(`useQuery`, `useMutation`, `useAction`) rather than REST routes. Every room
+screen reads one main query (`views.room`, or `views.watch` for a TV without a
+seat), and a few fast-moving feeds have their own.
 
 - `convex/engine.ts` runs every game: it owns the room lifecycle and every phase
   change. A game supplies its rules in `convex/<game>/mode.ts` (registered in
   `convex/modes.ts`).
 - `src/games/<game>/` holds each game's shared logic and its screens: a `Stage`
-  for the TV and a `Controller` for phones, registered through
+  for the TV and a `Controller` for phones, loaded on demand through
   `src/games/ui-registry.ts` and described in `src/games/meta.ts`.
 - AI calls go through `src/lib/ai/` and `src/lib/ai-gateway.ts`. Workpool bounds
   concurrent AI jobs, and every job has a fallback so AI never blocks a phase.

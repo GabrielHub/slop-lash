@@ -1,4 +1,4 @@
-// The in-scene UI's motion language (spec 6: "anticipation, overshoot,
+// The in-scene UI's motion language (docs/slopfight.md section 6: "anticipation, overshoot,
 // settle"): every element that appears squashes in and overshoots; every
 // element that leaves anticipates first. Pure functions of time so they can
 // be tested and shared by every kit component (cards, chips, plates, tokens).

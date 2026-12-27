@@ -1,9 +1,8 @@
 import type { ReactionEmoji } from "../../lib/reactions";
 
 /**
- * QuizSlop mode constants. Every value below is a locked default from
- * docs/quizslop-game-mode.md; timers and point values are tuning hypotheses
- * that stay authoritative until playtest evidence replaces them.
+ * QuizSlop mode constants: timers, points and content limits. The rules they
+ * belong to are in docs/quizslop-game-mode.md.
  */
 
 export const MIN_PLAYERS = 2;

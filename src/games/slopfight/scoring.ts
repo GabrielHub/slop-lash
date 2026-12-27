@@ -1,4 +1,4 @@
-// SlopFight points (spec section 3, "Scoring"): flat and legible. The owner of
+// SlopFight points (docs/slopfight.md section 3, "Scoring"): flat and legible. The owner of
 // the winning champion scores the win (doubled in the Final) plus a bonus for
 // a KO or a ring-out; every correct bet scores (doubled in the Final). House
 // champions have no owner, so they score nothing and take nothing. Hype is

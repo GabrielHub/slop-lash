@@ -1,4 +1,4 @@
-// The deterministic Rapier build (decision 1 in the build plan): one memoized
+// The deterministic Rapier build (docs/slopfight.md section 8): one memoized
 // init per JS realm. The compat package inlines its WASM, so this works the
 // same in a Convex Node action, the browser stage and vitest.
 

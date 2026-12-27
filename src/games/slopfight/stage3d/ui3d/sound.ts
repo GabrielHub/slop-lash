@@ -1,4 +1,4 @@
-// Sound for in-scene beats, gated on a live room (spec 6: "a visual beat
+// Sound for in-scene beats, gated on a live room (docs/slopfight.md section 6: "a visual beat
 // without a sound is a bug"; recaps and dev views stay quiet). The canvas
 // copies `input.live` onto `services.live`; kit components and scenes play
 // through `stageSfx(services)` so the gate lives in one place.

@@ -8,7 +8,7 @@ readout are the only exceptions).
 ## Entry points
 
 - `stage-root.tsx` (default export `StageRoot`): the lazy stage that
-  `ui/index.tsx` loads with `next/dynamic` (`ssr: false`). It reads the room
+  `ui/stage.tsx` loads with `next/dynamic` (`ssr: false`). It reads the room
   via `useRoom()` (R3F v9 bridges context into the canvas) and builds a
   `StageInput` with `stageInputFromView`. Outside a room it shows the lobby in
   the default arena. `?quality=high|medium|low` pins a tier; `?debug=1` shows
@@ -421,7 +421,7 @@ How the scenes are built:
 
 Easel strokes and the foundry's streamed parts are not in the room view:
 - `useStageStrokes()` and `useStageFoundry()` subscribe to
-  `api.slopfight.stage.strokes` and `.foundry` only in a live room.
+  `api.slopfight.stage.strokes` and `.forges` only in a live room.
 - Fixtures and the recap read strokes from the view's `doodles`.
 - A `DevFeedProvider` feed wins over everything (the labs).
 - Without a feed, a FORGING fighter in a fixture grows from a synthetic part

@@ -5,8 +5,8 @@
 // grade (contrast, saturation, tint). Practical lights come from the set's
 // Light_* empties and are scaled here.
 //
-// Palettes are warm-led on purpose. Never cyan with magenta (spec 7, avoid
-// list): cool notes are green-teal (garage) or violet (kitchen fill, rooftop
+// Palettes are warm-led on purpose. Never cyan with magenta (docs/slopfight.md
+// section 7, avoid list): cool notes are green-teal (garage) or violet (kitchen fill, rooftop
 // moonlight), and the rooftop's neon is amber and tangerine.
 
 import type { ArenaId } from "../../arenas";

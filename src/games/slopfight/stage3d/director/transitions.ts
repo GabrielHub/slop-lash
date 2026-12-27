@@ -1,4 +1,4 @@
-// The transitions catalog (spec 6). Every phase change uses one of these:
+// The transitions catalog (docs/slopfight.md section 6). Every phase change uses one of these:
 //
 // - slam: a title plane fixed to the camera hits centre with shake, then
 //   flicks off. It is a real 3D object (SlamTitle), so the rig lights it and

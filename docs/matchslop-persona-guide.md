@@ -124,7 +124,7 @@ Structured description of what they look like. Follow this template:
 Be specific: "long box braids with blonde ends" not "braids".
 Name real garments: "cream cable-knit sweater" not "nice top".
 
-### 9. IMAGE PROMPT (80–200 words, fal.ai Z-Image Turbo format)
+### 9. IMAGE PROMPT (80–200 words, sent to Recraft V4.1 Flash through fal.ai)
 
 Structure — order matters:
 
@@ -141,16 +141,16 @@ Structure — order matters:
                           "sharp focus, fully clothed, no text, no watermark, safe for work"
 ```
 
-**Key rules (fal.ai Z-Image Turbo):**
+The portrait job appends `PORTRAIT_SAFETY` (`src/games/matchslop/prompts.ts`) to
+every prompt it sends.
 
-- Turbo ignores negative prompts — embed ALL constraints as positive instructions
+**Key rules:**
+
+- State constraints positively: "fully clothed", not "no nudity"
 - Always say "adult [gender]" to prevent ambiguous ages
 - Name specific clothing; avoid loaded tokens like "model" or "influencer"
 - Specify a real lens (35mm, 50mm, 85mm) for consistent framing
 - Keep backgrounds simple — one location, lightly described
-
-**Key rules (OpenAI prompt guidance):**
-
 - Lead with the most important visual information (subject first)
 - Be precise — "wavy brown hair pushed back" beats "nice hair"
 - Separate persistent traits from per-shot controls

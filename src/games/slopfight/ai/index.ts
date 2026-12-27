@@ -1,5 +1,5 @@
 /**
- * SlopFight's AI calls (contract 3.5) on the shared task layer (`src/lib/ai`):
+ * SlopFight's AI calls on the shared task layer (`src/lib/ai`):
  * the forge (streamed), the house descriptions, the matchup notes and the
  * recap line. None throws for a model or provider problem; each returns
  * `{ ok: true, ...fields, calls }` or `{ ok: false, failReason, calls }`, with
