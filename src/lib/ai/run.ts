@@ -196,7 +196,8 @@ function preparePrompt(
 function failureFor(finishReason: FinishReason | undefined): AiFailReason {
   if (finishReason === "length") return "length";
   if (finishReason === "content-filter") return "refused";
-  if (finishReason === "error") return "provider-error";
+  // "interrupted": the stream ended without the provider saying it was done.
+  if (finishReason === "error" || finishReason === "interrupted") return "provider-error";
   return "invalid-output";
 }
 

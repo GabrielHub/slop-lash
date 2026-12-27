@@ -67,9 +67,11 @@ describe("occupied-room maintenance", () => {
     await beat(t, host.capability);
     expect(await maintenance(t, id)).toEqual(first);
 
-    vi.setSystemTime(startedAt + 15_000);
+    const due = first!.checkedAt + 15_000;
+    vi.setSystemTime(due);
     await beat(t, host.capability);
-    expect(await maintenance(t, id)).toMatchObject({ checkedAt: startedAt + 15_000 });
+    // Each mutation commits at a strictly later time, so this can be a tick past `due`.
+    expect((await maintenance(t, id))?.checkedAt).toBeGreaterThanOrEqual(due);
     expect(await t.run((ctx) => ctx.db.get("games", id))).toEqual(original);
     expect(await pendingEngineJobs(t)).toEqual([]);
   });
@@ -230,7 +232,7 @@ describe("occupied-room maintenance", () => {
     expect(await maintenance(t, id)).toEqual(first);
 
     await beat(t, host.capability);
-    expect((await maintenance(t, id))?.checkedAt).toBe(Date.now());
+    expect((await maintenance(t, id))?.checkedAt).toBeGreaterThanOrEqual(Date.now());
     await t.mutation(internal.cleanup.deleteGame, { gameId: id });
     expect(await maintenance(t, id)).toBeNull();
   });

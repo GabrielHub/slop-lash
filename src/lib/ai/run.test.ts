@@ -582,6 +582,22 @@ describe("runStructuredStream", () => {
     expect(result).toMatchObject({ ok: false, failReason: "length" });
   });
 
+  it("reports a stream the provider never finished as provider-error", async () => {
+    const model = new MockLanguageModelV4({
+      doStream: streamed(['{"name":"Sir'], "interrupted"),
+    });
+    const result = await runStructuredStream("sloplash.jokes", {
+      ...options(model),
+      output: Output.object({ schema: sheetSchema }),
+      onPartial: () => undefined,
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      failReason: "provider-error",
+      finishReason: "interrupted",
+    });
+  });
+
   it("reports an API error that opens no stream as provider-error, with the provider's message", async () => {
     const model = new MockLanguageModelV4({
       doStream: async () => {

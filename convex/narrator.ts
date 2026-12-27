@@ -133,7 +133,7 @@ export const generate = action({
     generationContext: v.optional(v.string()),
   },
   returns: v.object({ audioBase64: v.string() }),
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ audioBase64: string }> => {
     const { gameId, voice } = await ctx.runQuery(internal.narratorData.authorizeSpeech, {
       capability: args.capability,
     });

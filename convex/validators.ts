@@ -50,6 +50,7 @@ export const aiFinishReasonValidator = v.union(
   v.literal("content-filter"),
   v.literal("tool-calls"),
   v.literal("error"),
+  v.literal("interrupted"),
   v.literal("other"),
 );
 

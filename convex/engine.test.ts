@@ -160,7 +160,7 @@ describe("how-to-play video", () => {
 
     const watching = await room(t, host.capability);
     expect(watching.status).toBe("LOBBY");
-    expect(watching.tutorialStartedAt).toBe(Date.now());
+    expect(watching.tutorialStartedAt).toBeGreaterThanOrEqual(Date.now());
 
     vi.advanceTimersByTime(TUTORIAL_DURATION_MS.SLOPLASH + 1);
     await t.finishInProgressScheduledFunctions();
