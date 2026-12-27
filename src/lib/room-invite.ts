@@ -1,17 +1,7 @@
-import { isRoomCode, normalizeRoomCodeValue, ROOM_CODE_LENGTH } from "./room-code";
-
-export { ROOM_CODE_LENGTH };
-
-export function normalizeRoomInviteCode(roomCode: string): string {
-  return normalizeRoomCodeValue(roomCode);
-}
-
-export function isRoomInviteCode(roomCode: string): boolean {
-  return isRoomCode(roomCode);
-}
+import { isRoomCode, normalizeRoomCodeValue } from "./room-code";
 
 function requireRoomInviteCode(roomCode: string): string {
-  const normalized = normalizeRoomInviteCode(roomCode);
+  const normalized = normalizeRoomCodeValue(roomCode);
   if (!isRoomCode(normalized)) {
     throw new Error("Invalid room invite code");
   }

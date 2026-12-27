@@ -4,7 +4,7 @@ import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { useLocalTime } from "@/tutorial/clock";
 import { BOARD } from "@/tutorial/kit";
 import { getPlayerColor } from "@/lib/player-colors";
-import { clamp, ease, hash01, mix, progress, wobble } from "@/tutorial/timeline";
+import { clamp, ease, mix, progress, wobble } from "@/tutorial/timeline";
 import { PLAYER_COLOR, type PlayerName } from "./content";
 
 /**
@@ -697,9 +697,4 @@ export function TvFrame({
 /** A gentle idle drift so held elements never sit dead still. */
 export function drift(t: number, seed: number, amount = 6) {
   return { x: wobble(t * 0.6, seed) * amount, y: wobble(t * 0.5, seed + 9) * amount };
-}
-
-/** A repeatable value in [min, max) for confetti and scatter. */
-export function scatter(seed: number, min: number, max: number) {
-  return mix(min, max, hash01(seed));
 }

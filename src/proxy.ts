@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { buildRoomInvitePath, isRoomInviteCode } from "@/lib/room-invite";
+import { isRoomCode } from "@/lib/room-code";
+import { buildRoomInvitePath } from "@/lib/room-invite";
 
 /** Known bot user-agent patterns */
 const BOT_UA_PATTERN =
@@ -13,7 +14,7 @@ function isBot(request: NextRequest): boolean {
 function getBotRoomInvitePath(pathname: string): string | null {
   const match = /^\/(?:game|controller|stage)\/([^/]+)\/?$/u.exec(pathname);
   const roomCode = match?.[1];
-  return roomCode && isRoomInviteCode(roomCode) ? buildRoomInvitePath(roomCode) : null;
+  return roomCode && isRoomCode(roomCode) ? buildRoomInvitePath(roomCode) : null;
 }
 
 /** Minimal HTML returned to bots instead of full SSR */

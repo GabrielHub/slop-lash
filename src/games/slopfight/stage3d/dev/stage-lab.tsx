@@ -211,7 +211,6 @@ function HeldPostPreview({ preview }: { preview: PostPreview }) {
     if (preview === "stageFx") services.fx.wipe.progress = 0;
   }, [services, preview]);
   useFrame(() => {
-    // oxlint-disable-next-line react/immutability -- R3F intentionally mutates the shared FX state each frame.
     if (preview === "chromatic") services.fx.chromatic = 1;
     if (preview === "stageFx") {
       services.fx.wipe.progress = 0.62;

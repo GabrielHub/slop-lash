@@ -334,22 +334,30 @@ export function Words({
 }) {
   const t = useLocalTime();
   const accents = new Set(accent.map(normalWord));
-  const words = text.split(" ");
-  let index = 0;
+  const words = text.split(" ").map((word) => ({
+    word,
+    pieces: per === "char" ? graphemes(word) : [word],
+  }));
+  // Pieces before each word, so the stagger runs on across the whole line.
+  const offsets: number[] = [];
+  let count = 0;
+  for (const { pieces } of words) {
+    offsets.push(count);
+    count += pieces.length;
+  }
   return (
     <span className={className} aria-label={text}>
-      {words.map((word, wordIndex) => {
+      {words.map(({ word, pieces }, wordIndex) => {
         const wordClass = accents.has(normalWord(word)) ? accentClassName : "";
-        const pieces = per === "char" ? graphemes(word) : [word];
         return (
           <span key={wordIndex} aria-hidden="true" className={`inline-block ${wordClass}`}>
             {pieces.map((piece, pieceIndex) => {
-              const start = at + index++ * stagger;
+              const index = offsets[wordIndex]! + pieceIndex;
               const pose = enterExitPose(t, {
-                at: start,
+                at: at + index * stagger,
                 from,
                 spring: config,
-                out: out === undefined ? undefined : out + (index - 1) * stagger * 0.4,
+                out: out === undefined ? undefined : out + index * stagger * 0.4,
                 exit,
               });
               return (
@@ -712,124 +720,6 @@ export function flight(
 // ---------------------------------------------------------------------------
 // Transitions
 // ---------------------------------------------------------------------------
-
-export type WipeKind = "iris" | "slash" | "bars" | "pixels";
-
-/**
- * A full-board transition: it covers the board by `at + duration / 2` (cut
- * there) and uncovers it by `at + duration`. Render it last in a shot.
- */
-export function Wipe({
-  at,
-  duration = 0.8,
-  kind = "slash",
-  color = "var(--punch)",
-  origin = { x: BOARD.width / 2, y: BOARD.height / 2 },
-  seed = 7,
-}: {
-  at: number;
-  duration?: number;
-  kind?: WipeKind;
-  color?: string;
-  /** Iris centre, board px. */
-  origin?: { x: number; y: number };
-  seed?: number;
-}) {
-  const t = useLocalTime();
-  if (t < at || t > at + duration) return null;
-  const half = duration / 2;
-  const cover = progress(t, at, half, ease.inOut);
-  const uncover = progress(t, at + half, half, ease.inOut);
-  const layer = "pointer-events-none absolute inset-0 z-50";
-
-  if (kind === "iris") {
-    const reach = Math.hypot(BOARD.width, BOARD.height);
-    const radius = t < at + half ? cover * reach : (1 - uncover) * reach;
-    return (
-      <div
-        className={layer}
-        style={{
-          background: color,
-          clipPath: `circle(${radius}px at ${origin.x}px ${origin.y}px)`,
-        }}
-      />
-    );
-  }
-
-  if (kind === "slash") {
-    const width = 2800;
-    const position = mix(
-      -width - 500,
-      BOARD.width + 500,
-      t < at + half ? cover * 0.5 : 0.5 + uncover * 0.5,
-    );
-    return (
-      <div className={`${layer} overflow-hidden`}>
-        <div
-          className="absolute top-[-200px] h-[1480px]"
-          style={{
-            width,
-            left: position,
-            background: color,
-            transform: "skewX(-18deg)",
-          }}
-        />
-      </div>
-    );
-  }
-
-  if (kind === "bars") {
-    const bars = 6;
-    return (
-      <div className={`${layer} flex flex-col overflow-hidden`}>
-        {Array.from({ length: bars }, (_, index) => {
-          const delay = (index / bars) * 0.35;
-          const inAmount = progress(t, at + delay * half, half * 0.65, ease.out);
-          const outAmount = progress(t, at + half + delay * half, half * 0.65, ease.in);
-          const x = t < at + half + delay * half ? (inAmount - 1) * 100 : outAmount * 100;
-          return (
-            <div
-              key={index}
-              className="flex-1"
-              style={{ background: color, transform: `translateX(${x}%)` }}
-            />
-          );
-        })}
-      </div>
-    );
-  }
-
-  const columns = 16;
-  const rows = 9;
-  const cell = BOARD.width / columns;
-  return (
-    <div className={layer}>
-      {Array.from({ length: columns * rows }, (_, index) => {
-        const column = index % columns;
-        const row = Math.floor(index / columns);
-        const jitter = hash01(seed * 11 + index * 1.37) * 0.55;
-        const on = progress(t, at + jitter * half, half * 0.45);
-        const off = progress(t, at + half + jitter * half, half * 0.45);
-        const fill = on * (1 - off);
-        if (fill <= 0) return null;
-        return (
-          <div
-            key={index}
-            className="absolute"
-            style={{
-              left: column * cell,
-              top: row * cell,
-              width: cell + 1,
-              height: cell + 1,
-              background: color,
-              transform: `scale(${fill})`,
-            }}
-          />
-        );
-      })}
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Devices

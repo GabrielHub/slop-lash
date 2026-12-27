@@ -1,8 +1,5 @@
 export interface DissolveRequest {
   sourceRect: DOMRect;
-  colors?: string[];
-  particleCount?: number;
-  onDissolveComplete?: () => void;
   onSequenceComplete?: () => void;
 }
 

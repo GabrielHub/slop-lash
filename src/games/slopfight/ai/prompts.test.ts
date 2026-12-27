@@ -7,12 +7,12 @@ import { POWER_SUM, STAT_SUM } from "../constants";
 import {
   balanceChampion,
   forgeResultProblems,
-  ForgeResultSchema,
   legCount,
   normalizeRejection,
   type Champion,
   type PartRole,
 } from "../sheet";
+import { ForgeResultSchema } from "../sheet-schema";
 import { MARKING_KINDS, MATERIAL_INKS, TOY_COLORS, TRAITS, type PartSize } from "../vocab";
 import { FORGE_EXAMPLES } from "./examples";
 import { FORGE_SCHEMA } from "./forge-schema";

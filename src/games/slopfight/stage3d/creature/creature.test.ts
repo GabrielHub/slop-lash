@@ -2,7 +2,7 @@ import { Vector3 } from "three";
 import { describe, expect, test } from "vite-plus/test";
 import { GROWTH_UNIT, resolveChampionSkeleton, resolveSkeleton, tipRadius } from "../../body/skeleton";
 import { sampleById } from "../../samples";
-import { parsePartialParts } from "../../sheet";
+import { parsePartialParts } from "../../sheet-schema";
 import { CreatureAnimator, createDriver, type AnimEvent } from "./animator";
 import { EYE_ANGLE_MAX, browEnds, eyeTilts } from "./face";
 import { FINAL_RESOLUTION, hexToLinear, meshCreature, meshKey } from "./mesher";

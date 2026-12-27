@@ -249,9 +249,3 @@ export const SIM_FIXTURES: SimFixture[] = [
     }),
   },
 ];
-
-export function simFixture(id: string): Champion {
-  const found = SIM_FIXTURES.find((fixture) => fixture.id === id);
-  if (!found) throw new Error(`no sim fixture ${id}`);
-  return found.champion;
-}

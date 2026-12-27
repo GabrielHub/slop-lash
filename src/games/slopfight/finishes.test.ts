@@ -5,7 +5,6 @@ import {
   finishGroups,
   finishScore,
   finishSpeed,
-  isFinished,
   partBulk,
   partFinish,
 } from "./finishes";
@@ -89,8 +88,6 @@ describe("coverage and speed", () => {
   test("absent means vinyl", () => {
     const cat = sample("cat");
     expect(partFinish(cat.parts[0]!)).toBe("vinyl");
-    expect(isFinished(cat)).toBe(false);
-    expect(isFinished(dress(cat, "metal", arms))).toBe(true);
     expect(finishSpeed(cat)).toBe(0);
     expect(finishGroups(cat)).toEqual([]);
   });

@@ -1,19 +1,18 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   DEFAULT_FREE_PLAY_DAILY_GAME_LIMIT,
-  FREE_PLAY_JUDGE_MODEL_ID,
   FREE_PLAY_WRITER_MODEL_ID,
   getFreePlayAiPlayerLimit,
   getFreePlayDay,
   parseFreePlayDailyGameLimit,
 } from "./free-play";
-import { getModelByModelId, getModelInfo } from "./models";
+import { getModelByModelId, getModelInfo, JEV_MODEL } from "./models";
 
 describe("Free Play", () => {
   it("writes with a direct Claude model and judges with Jev", () => {
     expect(getModelByModelId(FREE_PLAY_WRITER_MODEL_ID)?.anthropicModelId).toBe("claude-haiku-5-5");
-    expect(getModelInfo(FREE_PLAY_JUDGE_MODEL_ID)?.name).toBe("Jev");
-    expect(getModelByModelId(FREE_PLAY_JUDGE_MODEL_ID)).toBeUndefined();
+    expect(getModelInfo(JEV_MODEL.id)?.name).toBe("Jev");
+    expect(getModelByModelId(JEV_MODEL.id)).toBeUndefined();
   });
 
   it("allows one SlopLash bot and none elsewhere", () => {

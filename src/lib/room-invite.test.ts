@@ -1,20 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
-import {
-  buildRoomInvitePath,
-  buildRoomInviteShareData,
-  getRoomInviteDetails,
-  isRoomInviteCode,
-  normalizeRoomInviteCode,
-} from "./room-invite";
+import { buildRoomInvitePath, buildRoomInviteShareData, getRoomInviteDetails } from "./room-invite";
 
 describe("room invites", () => {
-  test("normalizes and validates current room codes", () => {
-    expect(normalizeRoomInviteCode(" abc234 ")).toBe("ABC234");
-    expect(isRoomInviteCode("abc234")).toBe(true);
-    expect(isRoomInviteCode("ABCI01")).toBe(false);
-    expect(isRoomInviteCode("ABC23")).toBe(false);
-  });
-
   test("builds a capability-free join URL", () => {
     expect(buildRoomInvitePath("abc234")).toBe("/join/ABC234");
   });

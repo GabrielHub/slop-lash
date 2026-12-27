@@ -24,7 +24,7 @@ silent.
 | `motion.ts` | the motion language as pure functions (poses, springs, arcs) |
 | `motion-group.tsx` | `MotionGroup`, the shared mover the other components wrap |
 | `card.tsx` | `Card`, `faceZ`, `cardBeatSound` |
-| `chips.tsx` | `Chip`, `PipRow`, `MoveRow`, `MoveGlyph`, `MOVE_COLORS`, `chipWidth`, `moveTypeLabel` |
+| `chips.tsx` | `Chip`, `PipRow`, `MoveRow`, `MoveGlyph`, `MOVE_COLORS`, `chipWidth` |
 | `tokens.tsx` | `AvatarToken`, `AvatarTokenStatic`, `NamePlate`, `FaceCamera`, `playerTokenColor`, `tokenInitial` |
 | `bar.tsx` | `Bar` (with a `BarHandle`), `CHUNK_DELAY_S` |
 | `clock-ring.tsx` | `ClockRing`, `clockTone` |
@@ -71,8 +71,7 @@ colour for the life of the page.
 
 Timings: `ENTER_SECONDS` = rise 1.05, drop 1.4, pop 0.7; `EXIT_SECONDS` 0.5;
 `arcDuration(distance)` = min(1.25, 0.45 + 0.07 × distance) plus a 0.14 s
-windup and a 0.7 s landing bounce. `enterSeconds(kind)` returns the entrance
-length.
+windup and a 0.7 s landing bounce.
 
 ## Card
 
@@ -127,8 +126,7 @@ after `appearDelay` seconds; `sound` adds a soft tick (default off).
 - `MoveGlyph`: STRIKE is an impact star, GRAPPLE is two linked chain rings,
   TRICK is a swirl. They are modelled meshes, never emoji. Props: `type`,
   `size` (0.12), `position`, `alive` (true: idle spin), `seed`.
-  `MOVE_COLORS[type]` gives the type's colour, and `moveTypeLabel(type)`
-  gives the player-facing word.
+  `MOVE_COLORS[type]` gives the type's colour.
 
 ## AvatarToken, NamePlate, FaceCamera (`tokens.tsx`)
 

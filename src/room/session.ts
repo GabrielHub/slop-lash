@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Id } from "../../convex/_generated/dataModel";
 import { GAME_TYPES, type GameType } from "@/games/core/types";
+import { normalizeRoomCodeValue } from "@/lib/room-code";
 
 /**
  * What a browser keeps to get back into a room. Each tab pins the seat it
@@ -19,7 +20,7 @@ const STORAGE_PREFIX = "slop-lash:room:";
 const listeners = new Set<() => void>();
 
 function storageKey(roomCode: string) {
-  return `${STORAGE_PREFIX}${roomCode.trim().toUpperCase()}`;
+  return `${STORAGE_PREFIX}${normalizeRoomCodeValue(roomCode)}`;
 }
 
 function parse(raw: string | null): RoomSession | null {
@@ -71,7 +72,7 @@ export function saveRoomSession(session: RoomSession): void {
   } catch {
     // Private mode or full storage: the room still works until the tab closes.
   }
-  cache.delete(session.roomCode.toUpperCase());
+  cache.delete(normalizeRoomCodeValue(session.roomCode));
   notify();
 }
 
@@ -82,7 +83,7 @@ export function clearRoomSession(roomCode: string): void {
   } catch {
     // Nothing stored.
   }
-  cache.delete(roomCode.toUpperCase());
+  cache.delete(normalizeRoomCodeValue(roomCode));
   notify();
 }
 
@@ -90,7 +91,7 @@ export function clearRoomSession(roomCode: string): void {
 const cache = new Map<string, RoomSession | null>();
 
 function snapshot(roomCode: string): RoomSession | null {
-  const key = roomCode.toUpperCase();
+  const key = normalizeRoomCodeValue(roomCode);
   if (!cache.has(key)) cache.set(key, loadRoomSession(key));
   return cache.get(key) ?? null;
 }

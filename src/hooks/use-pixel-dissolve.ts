@@ -4,11 +4,6 @@ import { useCallback } from "react";
 import { emitDissolve } from "@/lib/dissolve-events";
 import { prefersReducedMotion } from "@/lib/animations";
 
-interface DissolveOptions {
-  particleCount?: number;
-  colors?: string[];
-}
-
 /** Controls stay visible while they dissolve: their request may still fail. */
 const CONTROL = "button, a, input, select, textarea, [role='button']";
 
@@ -17,7 +12,7 @@ const CONTROL = "button, a, input, select, textarea, [role='button']";
  * Join) stays where it is, so a failed request never leaves an invisible
  * button; anything else (a decorative icon) dissolves away and re-forms.
  */
-export function usePixelDissolve(options: DissolveOptions = {}) {
+export function usePixelDissolve() {
   const triggerElement = useCallback(
     (el: HTMLElement) => {
       if (prefersReducedMotion()) return;
@@ -28,8 +23,6 @@ export function usePixelDissolve(options: DissolveOptions = {}) {
 
       emitDissolve({
         sourceRect: rect,
-        colors: options.colors,
-        particleCount: options.particleCount,
         onSequenceComplete: hide
           ? () => {
               el.style.transition = "opacity 300ms ease-in";
@@ -58,7 +51,7 @@ export function usePixelDissolve(options: DissolveOptions = {}) {
         }, 4000);
       }
     },
-    [options.colors, options.particleCount],
+    [],
   );
 
   return { triggerElement };

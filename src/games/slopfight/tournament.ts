@@ -38,12 +38,6 @@ export function fighterSeats(humanCount: number): FighterSeat[] {
   }));
 }
 
-/** How many house champions fill the bracket. */
-export function houseCount(humanCount: number): number {
-  assertHumanCount(humanCount);
-  return CHAMPIONS - humanCount;
-}
-
 /**
  * Rounds 1 and 2 in slot numbers, fights in play order. A-D are humans
  * (slots 0-3 in join order), X and Y the house:

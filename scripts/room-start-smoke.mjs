@@ -1,11 +1,11 @@
 // Run against `vp run build` + `vp run start`, not just the dev server.
 // Creates one Free Play room per mode and uses normal AI credits.
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
+import { loadPlaywright } from "./lib/playwright.mjs";
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((arg) => arg.replace(/^--/, "").split("=")),
@@ -14,12 +14,7 @@ const base = args.base ?? "http://localhost:3000";
 const out = args.out ?? "output/playwright/room-start";
 const layout = args.layout ?? "controller";
 assert.ok(layout === "controller" || layout === "game", "Use --layout=controller or --layout=game");
-const require = createRequire(import.meta.url);
-const store = path.resolve("node_modules/.pnpm");
-const installed = readdirSync(store).find((name) => name.startsWith("playwright-core@"));
-const { chromium } = require(
-  process.env.PLAYWRIGHT_CORE ?? path.join(store, installed, "node_modules/playwright-core"),
-);
+const { chromium } = loadPlaywright();
 const browser = await chromium.launch({ channel: "chrome" });
 const results = [];
 mkdirSync(out, { recursive: true });

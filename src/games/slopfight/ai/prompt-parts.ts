@@ -59,11 +59,6 @@ export function arenasText(arenas: readonly ArenaId[]): string {
   return entries.join("\n");
 }
 
-/** One arena for a single fight. */
-export function arenaText(id: ArenaId): string {
-  return arenasText([id]);
-}
-
 /** A champion as the matchup and recap calls read it: identity and numbers, no body graph. */
 export function championCard(champion: Champion): string {
   const moves = champion.moves

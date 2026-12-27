@@ -158,6 +158,7 @@ export function useStrokeSync(layer: number): StrokeSync {
     send: () => Promise<void>;
     settle: (ok: boolean) => void;
   } | null>(null);
+  // oxlint-disable-next-line react/refs -- built once, on the first render; the callbacks read refs only when called.
   driver.current ??= {
     settle(ok) {
       const pending = waiters.current;

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import { SAMPLES, sampleById } from "../samples";
-import { championScale, parsePartialParts, type Part } from "../sheet";
+import { championScale, type Part } from "../sheet";
+import { parsePartialParts } from "../sheet-schema";
 import {
   GROWTH_UNIT,
   LONG_BODY_FACTOR,

@@ -9,7 +9,7 @@
 import { useFrame } from "@react-three/fiber";
 import { Suspense, useRef } from "react";
 import type { Group } from "three";
-import { MOVE_TYPE_INFO, type MoveType } from "../../vocab";
+import type { MoveType } from "../../vocab";
 import { useStage } from "../services";
 import { glyphGeometry, pillGeometry, pipGeometry } from "./geometry";
 import { darkOf, isLightColor, textGlowOn, textOn, UI_COLORS, uiOutline, uiToon } from "./materials";
@@ -256,6 +256,3 @@ export function MoveRow({
     </group>
   );
 }
-
-/** The player-facing label of a move type ("Strike"). */
-export const moveTypeLabel = (type: MoveType) => MOVE_TYPE_INFO[type].label;

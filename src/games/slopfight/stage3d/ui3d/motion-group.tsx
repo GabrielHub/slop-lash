@@ -22,7 +22,6 @@ import {
   arcDuration,
   arcPose,
   createPose,
-  ENTER_SECONDS,
   enterPose,
   exitPose,
   idlePose,
@@ -227,9 +226,4 @@ export function MotionGroup({
       <group ref={inner}>{children}</group>
     </group>
   );
-}
-
-/** Seconds an entrance of `kind` takes (for staggering follow-up beats). */
-export function enterSeconds(kind: EnterKind): number {
-  return ENTER_SECONDS[kind];
 }

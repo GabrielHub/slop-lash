@@ -22,6 +22,7 @@
 
 import { Matrix4, Quaternion, Vector3 } from "three";
 import type { BodyPlan, Delivery } from "../../vocab";
+import { wrapAngle } from "../director/framing";
 import type { Rig } from "./rig";
 
 export type Expression = "neutral" | "blink" | "squint" | "wide" | "smug" | "annoyed" | "closed";
@@ -111,12 +112,6 @@ const Y = new Vector3(0, 1, 0);
 const Z = new Vector3(0, 0, 1);
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const smooth = (t: number) => t * t * (3 - 2 * t);
-const wrapAngle = (a: number) => {
-  let r = a;
-  while (r > Math.PI) r -= 2 * Math.PI;
-  while (r < -Math.PI) r += 2 * Math.PI;
-  return r;
-};
 
 /** A deterministic 0..1 sequence for blinks and idle twitches. */
 function lcg(seed: number) {

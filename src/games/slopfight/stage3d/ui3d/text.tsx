@@ -18,6 +18,7 @@ import { Text } from "@react-three/drei";
 import { useLoader, type ThreeElements } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, type ReactNode, type Ref } from "react";
 import { Color, DoubleSide, FileLoader, Loader, type LoadingManager, type Object3D } from "three";
+import { assetUrl } from "@/lib/asset-url";
 import type { PlaneNode } from "../arena/nodes";
 import { StageBoundary } from "../boundary";
 import { createOutlineMaterial } from "../look/outline";
@@ -28,8 +29,8 @@ import { sanitizeStageText } from "./sanitize";
 
 export { sanitizeStageText };
 
-export const FONT_BOLD = "/fonts/slopfight/fredoka-latin-700-normal.woff";
-export const FONT_SEMIBOLD = "/fonts/slopfight/fredoka-latin-600-normal.woff";
+export const FONT_BOLD = assetUrl("/fonts/slopfight/fredoka-latin-700-normal.woff");
+export const FONT_SEMIBOLD = assetUrl("/fonts/slopfight/fredoka-latin-600-normal.woff");
 
 /** Characters preloaded into the SDF atlas, so the first title does not hitch. */
 export const TITLE_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?.,:'-&#/ ";

@@ -46,7 +46,6 @@ export const ANGULAR_DAMPING = 0.6;
 export const KP_ROT = 9; // 1/s: torso orientation error -> angular velocity
 export const A_ROT = 0.35;
 export const MAX_SERVO_ANGVEL = 14;
-export const KP_LIN = 1; // locomotion velocity blend is direct
 export const A_LIN = 0.22;
 /** pushImmune fighters hold their line against shoves with a firmer velocity servo (hits still knock them back). */
 export const A_LIN_PUSH_IMMUNE = 0.35;

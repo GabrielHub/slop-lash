@@ -4,6 +4,7 @@
 // card rises and the Voice reads them).
 
 import { Vector3 } from "three";
+import { wrapAngle } from "../director/framing";
 import { clamp01, easeInOutCubic } from "../ui3d/motion";
 
 export interface WalkPath {
@@ -30,8 +31,6 @@ export function walkDuration(path: WalkPath): number {
   const distance = Math.hypot(path.to[0] - path.down[0], path.to[2] - path.down[2]);
   return HOP_DOWN_S + distance / WALK_SPEED;
 }
-
-const wrapAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 /** The ground point and heading `t` seconds into a walk (t <= 0: on the pedestal; past the end: on the mark, turning to the room). */
 export function walkPose(path: WalkPath, t: number, out: Vector3): { yaw: number; arrived: boolean } {

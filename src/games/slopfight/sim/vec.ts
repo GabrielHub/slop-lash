@@ -24,12 +24,6 @@ export const vCross = (a: V3, b: V3): V3 => [
   a[0] * b[1] - a[1] * b[0],
 ];
 export const vLen = (a: V3): number => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
-export const vDist = (a: V3, b: V3): number => vLen(vSub(a, b));
-export const vLerp = (a: V3, b: V3, t: number): V3 => [
-  a[0] + (b[0] - a[0]) * t,
-  a[1] + (b[1] - a[1]) * t,
-  a[2] + (b[2] - a[2]) * t,
-];
 export function vNorm(a: V3, fallback: V3 = [0, 1, 0]): V3 {
   const len = vLen(a);
   return len > 1e-9
@@ -111,18 +105,6 @@ export function qErrorVec(to: Q4, from: Q4): V3 {
   return [e[0] * s, e[1] * s, e[2] * s];
 }
 
-/** Slerp-free blend for small steps: normalized lerp along the shorter arc. */
-export function qNlerp(a: Q4, b: Q4, t: number): Q4 {
-  const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
-  const s = dot < 0 ? -1 : 1;
-  return qNorm([
-    a[0] + (b[0] * s - a[0]) * t,
-    a[1] + (b[1] * s - a[1]) * t,
-    a[2] + (b[2] * s - a[2]) * t,
-    a[3] + (b[3] * s - a[3]) * t,
-  ]);
-}
-
 /** Closest points between segments p1-q1 and p2-q2; returns the squared distance and both points. */
 export function segmentSegment(p1: V3, q1: V3, p2: V3, q2: V3): { dist2: number; c1: V3; c2: V3 } {
   const d1 = vSub(q1, p1);
@@ -163,14 +145,6 @@ export function segmentSegment(p1: V3, q1: V3, p2: V3, q2: V3): { dist2: number;
   const c2 = vMadd(p2, d2, t);
   const diff = vSub(c1, c2);
   return { dist2: vDot(diff, diff), c1, c2 };
-}
-
-/** Closest point on segment a-b to p. */
-export function closestOnSegment(a: V3, b: V3, p: V3): V3 {
-  const ab = vSub(b, a);
-  const len2 = vDot(ab, ab);
-  if (len2 < 1e-12) return [a[0], a[1], a[2]];
-  return vMadd(a, ab, clamp01(vDot(vSub(p, a), ab) / len2));
 }
 
 const clamp01 = (value: number) => (value < 0 ? 0 : value > 1 ? 1 : value);

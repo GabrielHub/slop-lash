@@ -226,14 +226,11 @@ function DrawPanel({
   submit,
   submitting,
   backdrop,
-  minInk = true,
 }: {
   sync: StrokeSync;
   submit: () => void;
   submitting: boolean;
   backdrop?: ReactNode;
-  /** Submit waits for something readable on this layer. */
-  minInk?: boolean;
 }) {
   const [ink, setInk] = useState(0);
   // Clear can't be undone, and it sits by the inks: the first tap arms it.
@@ -313,7 +310,7 @@ function DrawPanel({
         ]}
       />
       <ErrorBanner error={sync.error} className="" />
-      <BigButton onClick={submit} disabled={(minInk && blank) || submitting || !sync.ready}>
+      <BigButton onClick={submit} disabled={blank || submitting || !sync.ready}>
         {submitting
           ? "Sending…"
           : ink === ERASER_INDEX && blank
@@ -446,6 +443,31 @@ function useTypingPing() {
   };
 }
 
+/** The two ways to send this round's work. A drawing saves its last strokes first. */
+function useForgeSubmit(
+  mutation: typeof api.slopfight.play.submitChampion | typeof api.slopfight.play.submitUpgrade,
+  sync: StrokeSync,
+  text: string,
+) {
+  const { act, pending, error } = useRoomAction();
+  const play = useSfx();
+  const [flushing, setFlushing] = useState(false);
+  const send = async (args: { kind: "DRAW" } | { kind: "DESCRIBE"; text: string }) => {
+    if (await act(mutation, args)) {
+      play("confirm");
+      buzz(20);
+    }
+  };
+  const submitDrawing = async () => {
+    setFlushing(true);
+    const saved = await sync.flush();
+    setFlushing(false);
+    if (saved) await send({ kind: "DRAW" });
+  };
+  const submitText = () => send({ kind: "DESCRIBE", text: text.trim() });
+  return { submitDrawing, submitText, pending, flushing, error };
+}
+
 // ---------------------------------------------------------------------------
 // BUILD
 // ---------------------------------------------------------------------------
@@ -480,7 +502,6 @@ function Spectating() {
 
 function BuildWork({ fighter }: { fighter: FighterView }) {
   const { view, run } = useRoom();
-  const { act, pending, error } = useRoomAction();
   const play = useSfx();
   const started = fighter.status !== "EMPTY" || fighter.inputKind !== null;
   const [kind, setKind] = useState<InputKind | null>(
@@ -489,30 +510,17 @@ function BuildWork({ fighter }: { fighter: FighterView }) {
   const sync = useStrokeSync(0);
   const [text, setText] = useDraft(`slopfight:describe:${view.room.code}:${view.room.gameNumber}`);
   const typing = useTypingPing();
-  const [flushing, setFlushing] = useState(false);
+  const { submitDrawing, submitText, pending, flushing, error } = useForgeSubmit(
+    api.slopfight.play.submitChampion,
+    sync,
+    text,
+  );
   useLastSecondsTicks(true);
 
   const choose = (next: InputKind) => {
     setKind(next);
     play("tap");
     run(api.slopfight.play.chooseInput, { kind: next }).catch(() => {});
-  };
-
-  const submitDrawing = async () => {
-    setFlushing(true);
-    const saved = await sync.flush();
-    setFlushing(false);
-    if (!saved) return;
-    if (await act(api.slopfight.play.submitChampion, { kind: "DRAW" })) {
-      play("confirm");
-      buzz(20);
-    }
-  };
-  const submitText = async () => {
-    if (await act(api.slopfight.play.submitChampion, { kind: "DESCRIBE", text: text.trim() })) {
-      play("confirm");
-      buzz(20);
-    }
   };
 
   const rejection = fighter.status === "REJECTED" ? fighter.rejection : null;
@@ -632,8 +640,6 @@ export function UpgradeScreen() {
 
 function UpgradeWork({ fighter, round }: { fighter: FighterView; round: number }) {
   const { view } = useRoom();
-  const { act, pending, error } = useRoomAction();
-  const play = useSfx();
   const champion = fighter.champion!;
   const [kind, setKind] = useState<InputKind | null>(null);
   const sync = useStrokeSync(round);
@@ -641,28 +647,15 @@ function UpgradeWork({ fighter, round }: { fighter: FighterView; round: number }
     `slopfight:upgrade:${view.room.code}:${view.room.gameNumber}:${round}`,
   );
   const typing = useTypingPing();
-  const [flushing, setFlushing] = useState(false);
+  const { submitDrawing, submitText, pending, flushing, error } = useForgeSubmit(
+    api.slopfight.play.submitUpgrade,
+    sync,
+    text,
+  );
   useLastSecondsTicks(true);
   const rejected = fighter.status === "REJECTED" ? fighter.rejection : null;
   // Strokes already on this round's layer (a reload mid-doodle) reopen the canvas.
   const shownKind = kind ?? (sync.strokes.length > 0 ? "DRAW" : null);
-
-  const submitDrawing = async () => {
-    setFlushing(true);
-    const saved = await sync.flush();
-    setFlushing(false);
-    if (!saved) return;
-    if (await act(api.slopfight.play.submitUpgrade, { kind: "DRAW" })) {
-      play("confirm");
-      buzz(20);
-    }
-  };
-  const submitText = async () => {
-    if (await act(api.slopfight.play.submitUpgrade, { kind: "DESCRIBE", text: text.trim() })) {
-      play("confirm");
-      buzz(20);
-    }
-  };
 
   if (!shownKind) {
     return (

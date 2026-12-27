@@ -1,6 +1,7 @@
 import { resolveChampionSkeleton, resolveSkeleton, type Skeleton } from "../../body/skeleton";
 import { sampleById } from "../../samples";
-import { parsePartialParts, type Part } from "../../sheet";
+import type { Part } from "../../sheet";
+import { parsePartialParts } from "../../sheet-schema";
 import { TOY_COLOR_VALUES, type BodyPlan } from "../../vocab";
 import type { MeshRequest } from "./mesher";
 import { heldItemBones } from "./props";

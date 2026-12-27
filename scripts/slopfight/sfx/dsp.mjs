@@ -40,7 +40,6 @@ export const between = (random, lo, hi) => lo + (hi - lo) * random();
 
 export const samples = (seconds) => Math.max(1, Math.round(seconds * SR));
 export const buffer = (seconds) => new Float32Array(samples(seconds));
-export const durationOf = (x) => x.length / SR;
 export const midiHz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 export const dbToGain = (db) => 10 ** (db / 20);
 export const gainToDb = (gain) => 20 * Math.log10(Math.max(gain, 1e-12));

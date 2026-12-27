@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { atan, atan2, cos, exp, expBlend, PI, sin, smoothstep, TAU, wrapAngle } from "./dmath";
+import { atan, atan2, cos, exp, PI, sin, smoothstep, TAU, wrapAngle } from "./dmath";
 import { createRng, rngStream } from "./prng";
 
 describe("dmath", () => {
@@ -41,8 +41,6 @@ describe("dmath", () => {
       worst = Math.max(worst, Math.abs(exp(value) - Math.exp(value)) / Math.exp(value));
     }
     expect(worst).toBeLessThan(1e-12);
-    expect(expBlend(0, 1)).toBe(0);
-    expect(expBlend(1e9, 1)).toBeCloseTo(1, 12);
   });
 
   it("wraps angles into one turn around zero and clamps smoothstep", () => {

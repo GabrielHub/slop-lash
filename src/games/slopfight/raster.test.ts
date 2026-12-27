@@ -7,7 +7,6 @@ import {
   rasterizeDoodle,
   RASTER_SIZE,
   renderDoodlePng,
-  strokesPng,
   type RasterImage,
 } from "./raster";
 import type { Stroke, StrokeBatch } from "./strokes";
@@ -119,7 +118,7 @@ const CAT: Stroke[] = [
 
 describe("encodePng", () => {
   it("writes a valid 512 x 512 RGBA PNG for a known stroke set", () => {
-    const png = strokesPng(CAT, storedDeflate);
+    const png = renderDoodlePng([{ layer: 0, seq: 0, strokes: CAT }], 0, storedDeflate);
     const { signatureOk, chunks } = readPng(png);
     expect(signatureOk).toBe(true);
     expect(chunks.map((part) => part.type)).toEqual(["IHDR", "IDAT", "IEND"]);

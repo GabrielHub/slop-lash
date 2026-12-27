@@ -171,20 +171,6 @@ export function xylo(midi, { length = 0.5, soft = 0 } = {}) {
   return fade(bar, 0.0004, 0.03);
 }
 
-/** Marimba: warmer bar modes at 1, 3.99 and 10.65. */
-export function marimba(midi, { length = 0.7 } = {}) {
-  const hz = midiHz(midi);
-  return fade(
-    modal(length, hz, [
-      [1, 1, 0.3],
-      [3.99, 0.25, 0.06],
-      [10.65, 0.06, 0.012],
-    ]),
-    0.0006,
-    0.04,
-  );
-}
-
 /** Glockenspiel / toy bell: FM bell ratio for a sparkly top. */
 export function glock(midi, length = 0.9) {
   const hz = midiHz(midi);

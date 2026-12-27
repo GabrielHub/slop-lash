@@ -12,9 +12,10 @@ import { usePixelDissolve } from "@/hooks/use-pixel-dissolve";
 import { useAction } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { getConvexErrorMessage } from "@/lib/convex-errors";
+import { loadGameUi } from "@/games/ui-registry";
 import { roomPath, saveRoomSession, useStoredRoomSession } from "@/room/session";
 import { isMobileDevice } from "@/lib/mobile-device";
-import { isRoomInviteCode, normalizeRoomInviteCode, ROOM_CODE_LENGTH } from "@/lib/room-invite";
+import { isRoomCode, normalizeRoomCodeValue, ROOM_CODE_LENGTH } from "@/lib/room-code";
 import { saveLastName, useRememberedName } from "./last-name";
 import { NameField } from "./name-field";
 
@@ -30,7 +31,7 @@ export function JoinRoomForm({ initialRoomCode = "" }: { initialRoomCode?: strin
   const router = useRouter();
   const joinRoom = useAction(api.rooms.join);
   const { triggerElement } = usePixelDissolve();
-  const [roomCode, setRoomCode] = useState(() => normalizeRoomInviteCode(initialRoomCode));
+  const [roomCode, setRoomCode] = useState(() => normalizeRoomCodeValue(initialRoomCode));
   const [editingCode, setEditingCode] = useState(false);
   const [name, setName] = useRememberedName();
   const [loading, setLoading] = useState(false);
@@ -56,7 +57,7 @@ export function JoinRoomForm({ initialRoomCode = "" }: { initialRoomCode?: strin
       setError(`Enter the ${ROOM_CODE_LENGTH}-character room code`);
       return;
     }
-    if (!isRoomInviteCode(roomCode)) {
+    if (!isRoomCode(roomCode)) {
       setError("That code has a character rooms never use");
       return;
     }
@@ -74,10 +75,11 @@ export function JoinRoomForm({ initialRoomCode = "" }: { initialRoomCode?: strin
     try {
       const room = await joinRoom({
         name: name.trim(),
-        roomCode: normalizeRoomInviteCode(roomCode),
+        roomCode: normalizeRoomCodeValue(roomCode),
       });
       saveLastName(name.trim());
       saveRoomSession(room);
+      void loadGameUi(room.gameType);
       pulseAmbient({ kind: "cheer", origin: originOf(submitRef.current) });
       router.push(roomPath(room, isMobileDevice()));
     } catch (cause) {
@@ -89,11 +91,11 @@ export function JoinRoomForm({ initialRoomCode = "" }: { initialRoomCode?: strin
   }
 
   function changeCode(value: string) {
-    const next = normalizeRoomInviteCode(value);
+    const next = normalizeRoomCodeValue(value);
     setRoomCode(next);
     setError("");
     // A finished code moves straight on to the name, unless one is already there.
-    if (next.length === ROOM_CODE_LENGTH && isRoomInviteCode(next) && !name.trim()) {
+    if (next.length === ROOM_CODE_LENGTH && isRoomCode(next) && !name.trim()) {
       nameRef.current?.focus();
     }
   }

@@ -11,6 +11,7 @@
 
 import { BufferAttribute, BufferGeometry, Color, Matrix3, Matrix4, Vector3, type Mesh } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { assetUrl } from "@/lib/asset-url";
 import type { Bone, Skeleton } from "../../body/skeleton";
 import type { Anchor, Finish, PartRole, PartSize } from "../../vocab";
 import { FINISH_ATTRIBUTE } from "../look/toon";
@@ -18,7 +19,7 @@ import { FINISH_ID, FINISH_WOBBLE, finishColor, luminance } from "./finish-look"
 import type { Rgb } from "./paint";
 import type { RenderBone, RenderLayout } from "./render-layout";
 
-export const PROPS_URL = "/models/slopfight/props.glb";
+export const PROPS_URL = assetUrl("/models/slopfight/props.glb");
 
 export type PropHold = "upright" | "aim" | "hanging" | "worn" | "front";
 

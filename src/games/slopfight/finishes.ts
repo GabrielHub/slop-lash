@@ -53,9 +53,6 @@ export const FINISH_EFFECTS: Readonly<Record<Finish, FinishEffect>> = {
 
 export const partFinish = (part: Pick<Part, "finish">): Finish => part.finish ?? "vinyl";
 
-export const isFinished = (champion: Pick<Champion, "parts">): boolean =>
-  champion.parts.some((part) => partFinish(part) !== "vinyl");
-
 const SIZE_WEIGHT: Record<PartSize, number> = { S: 0.4, M: 1, L: 1.8, XL: 3 };
 const ROLE_WEIGHT: Partial<Record<PartRole, number>> = { torso: 2.5, head: 1.5 };
 

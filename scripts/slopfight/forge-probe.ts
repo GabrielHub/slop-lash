@@ -34,11 +34,11 @@ import type { ArenaId } from "../../src/games/slopfight/arenas";
 import { REJECTION_TEXT_MAX } from "../../src/games/slopfight/constants";
 import {
   legCount,
-  parsePartialParts,
   type Champion,
   type ForgeResult,
   type Rejection,
 } from "../../src/games/slopfight/sheet";
+import { parsePartialParts } from "../../src/games/slopfight/sheet-schema";
 import { TOY_COLOR_VALUES, type ToyColor } from "../../src/games/slopfight/vocab";
 import { SLOPFIGHT_MODEL_ID } from "../../src/games/slopfight/ai/shared";
 import type { AiCallRecord } from "../../src/lib/ai/run";

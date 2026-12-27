@@ -162,6 +162,7 @@ export function ForgePedestal({ fighter, nodes, phase, round, doodle, parked, on
 
   // The doodle comes down into the beam when a drawing starts forging.
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- one step of a sequence the frame loop then carries on.
     if (drawn && (forging || (current && !settled)) && sketch === "none") setSketch("hover");
   }, [drawn, forging, current, settled, sketch]);
 

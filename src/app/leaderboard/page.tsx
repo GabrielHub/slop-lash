@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { motion, AnimatePresence } from "motion/react";
 import { api } from "../../../convex/_generated/api";
 import { AI_MODELS } from "@/lib/models";
@@ -15,63 +16,11 @@ import { enter, hoverLift, listParent, SPRING, STAGGER } from "@/lib/animations"
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
 
-interface ContestantStats {
-  key: string;
-  name: string;
-  shortName: string;
-  type: "HUMAN" | "AI";
-  modelId: string | null;
-  totalVotes: number;
-  totalResponses: number;
-  matchupsWon: number;
-  matchupsPlayed: number;
-  winRate: number;
-  voteShare: number;
-}
-
-interface HeadToHead {
-  modelId: string;
-  modelName: string;
-  modelShortName: string;
-  humanWins: number;
-  aiWins: number;
-  ties: number;
-  total: number;
-}
-
-interface BestResponse {
-  promptText: string;
-  responseText: string;
-  playerName: string;
-  playerType: "HUMAN" | "AI";
-  modelId: string | null;
-  votePct: number;
-  voteCount: number;
-  totalVotes: number;
-}
-
-interface ModelUsage {
-  modelId: string;
-  modelName: string;
-  modelShortName: string;
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-}
-
-interface LeaderboardData {
-  leaderboard: ContestantStats[];
-  headToHead: HeadToHead[];
-  bestResponses: BestResponse[];
-  modelUsage: ModelUsage[];
-  stats: {
-    totalGames: number;
-    totalPrompts: number;
-    totalVotes: number;
-    totalTokens: number;
-    totalCost: number;
-  };
-}
+type LeaderboardData = FunctionReturnType<typeof api.leaderboards.get>;
+type ContestantStats = LeaderboardData["leaderboard"][number];
+type HeadToHead = LeaderboardData["headToHead"][number];
+type BestResponse = LeaderboardData["bestResponses"][number];
+type ModelUsage = LeaderboardData["modelUsage"][number];
 
 /* ------------------------------------------------------------------ */
 /*  Stats Banner                                                       */
@@ -576,7 +525,7 @@ function LoadingSpinner() {
 /* ------------------------------------------------------------------ */
 
 export default function LeaderboardPage() {
-  const data: LeaderboardData | undefined = useQuery(api.leaderboards.get);
+  const data = useQuery(api.leaderboards.get);
   const loading = data === undefined;
 
   return (

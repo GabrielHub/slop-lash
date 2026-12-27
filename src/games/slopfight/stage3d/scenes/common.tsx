@@ -79,12 +79,6 @@ export function usePhaseSeconds(input: StageInput): () => number {
   );
 }
 
-/** Sounds for scene beats (live rooms only). */
-export function useSceneSfx() {
-  const services = useStage();
-  return useMemo(() => stageSfx(services), [services]);
-}
-
 /** A fighter's colour: its champion's primary, else its owner's token colour, else a slot colour. */
 export function fighterColor(fighter: SceneFighter | null | undefined): string {
   if (fighter?.champion) return TOY_COLOR_VALUES[fighter.champion.palette.primary].hex;

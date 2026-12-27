@@ -256,8 +256,3 @@ export function renderDoodlePng(
 ): Uint8Array {
   return encodePng(rasterizeDoodle(batches, layer, size), deflate);
 }
-
-/** Every stroke as one layer-0 batch, for callers holding loose strokes. */
-export function strokesPng(strokes: readonly Stroke[], deflate: Deflate, size = RASTER_SIZE) {
-  return renderDoodlePng([{ layer: 0, seq: 0, strokes }], 0, deflate, size);
-}

@@ -66,8 +66,7 @@ the skeleton and visual geometry used by the simulation and mesher.
 ## Services and hooks (`services.tsx`)
 
 `useStage()` returns the `StageServices` for the canvas. Shortcuts:
-`useStageClock`, `useDirector`, `useTransitions`, `useCrowd`, `usePostFx`,
-`useStageEvents`, `useQuality()` (re-renders on a rung change),
+`useStageClock`, `useQuality()` (re-renders on a rung change),
 `useArenaNodes()` (re-renders on a set swap; null while loading).
 
 - `services.impact({ point, strength, big, hitStopFrames })`: the whole feel
@@ -101,7 +100,7 @@ the skeleton and visual geometry used by the simulation and mesher.
   a live room, and false in the recap and in fixtures rendered as the recap.
   Play scene sounds through `stageSfx(services).play(name, opts)`
   (`ui3d/sound.ts`), which is silent unless `live`.
-- `services.voice` / `useVoice()`: The Voice service (below).
+- `services.voice`: The Voice service (below).
 
 ### The Voice (`ui3d/voice.ts`, `ui3d/caption.tsx`, `ui3d/voice-narration.tsx`)
 
@@ -246,7 +245,7 @@ The stack runs in this order:
 6. Stage fx (letterbox, iris, wipe, impact frame)
 7. SMAA on high; FXAA on every lower rung
 
-Direct control goes through `usePostFx()`: `setLetterbox(0..1, seconds)`,
+Direct control goes through `services.fx`: `setLetterbox(0..1, seconds)`,
 `setDof(strength, focus)`, `impactFrame(point, strength)`.
 
 ### Quality (`look/quality.ts`)
@@ -454,7 +453,7 @@ strokes in it.
 
 ## Events (`events.ts`)
 
-`useStageEvents().on(name, fn)` delivers these events: `cut`, `transition`
+`services.events.on(name, fn)` delivers these events: `cut`, `transition`
 (start / cover / end), `slam`, `impact`, `slowmo`, `cheer`, `resync`
 (`{ droppedMs }`). The audio layer hooks here.
 

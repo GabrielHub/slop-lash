@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { JoinRoomForm } from "../join-room-form";
-import { getRoomInviteDetails, isRoomInviteCode } from "@/lib/room-invite";
+import { isRoomCode } from "@/lib/room-code";
+import { getRoomInviteDetails } from "@/lib/room-invite";
 
 interface JoinRoomPageProps {
   params: Promise<{ code: string }>;
@@ -9,7 +10,7 @@ interface JoinRoomPageProps {
 
 export async function generateMetadata({ params }: JoinRoomPageProps): Promise<Metadata> {
   const { code } = await params;
-  if (!isRoomInviteCode(code)) {
+  if (!isRoomCode(code)) {
     return {
       title: "Join a Game",
       robots: { index: false, follow: false },
@@ -50,7 +51,7 @@ export async function generateMetadata({ params }: JoinRoomPageProps): Promise<M
 
 export default async function JoinRoomPage({ params }: JoinRoomPageProps) {
   const { code } = await params;
-  if (!isRoomInviteCode(code)) notFound();
+  if (!isRoomCode(code)) notFound();
 
   const invite = getRoomInviteDetails(code);
   return <JoinRoomForm initialRoomCode={invite.roomCode} />;

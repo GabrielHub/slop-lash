@@ -162,10 +162,6 @@ body {
   min-height: 100svh;
 }
 
-.text-ui-muted {
-  color: color-mix(in srgb, var(--ink) 72%, var(--ink-dim) 28%);
-}
-
 /* --- Focus & Selection ---
    In the base layer, so a component's own focus style (`focus:outline-none`
    plus a border or ring) replaces this ring instead of doubling it. */

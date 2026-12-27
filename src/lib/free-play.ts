@@ -1,5 +1,5 @@
 import type { GameType } from "../games/core/types";
-import { getModelByModelId, JEV_MODEL, type AIModel } from "./models";
+import { getModelByModelId, type AIModel } from "./models";
 
 function requireWriterModel(modelId: string): AIModel {
   const model = getModelByModelId(modelId);
@@ -17,8 +17,6 @@ function requireWriterModel(modelId: string): AIModel {
  */
 export const FREE_PLAY_WRITER_MODEL = requireWriterModel("anthropic/claude-haiku-5.5");
 export const FREE_PLAY_WRITER_MODEL_ID = FREE_PLAY_WRITER_MODEL.id;
-/** Jev: the SlopLash ballot model while the Gateway key is configured. */
-export const FREE_PLAY_JUDGE_MODEL_ID = JEV_MODEL.id;
 
 /** Default rooms per UTC day, overridable with `FREE_PLAY_DAILY_GAME_LIMIT`. */
 export const DEFAULT_FREE_PLAY_DAILY_GAME_LIMIT = 50;

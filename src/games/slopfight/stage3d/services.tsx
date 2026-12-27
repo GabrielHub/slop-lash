@@ -160,12 +160,6 @@ export function useStage(): StageServices {
 }
 
 export const useStageClock = () => useStage().clock;
-export const useDirector = () => useStage().director;
-export const useTransitions = () => useStage().transitions;
-export const useCrowd = () => useStage().crowd;
-export const usePostFx = () => useStage().fx;
-export const useStageEvents = () => useStage().events;
-export const useVoice = () => useStage().voice;
 
 const standaloneQuality = new QualityController({ tier: "high" });
 

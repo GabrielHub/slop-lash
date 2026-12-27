@@ -2,7 +2,8 @@ import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { resolveModifiers, type MatchupNote } from "../modifiers";
-import { parsePartialParts, type Champion, type ForgeResult } from "../sheet";
+import type { Champion, ForgeResult } from "../sheet";
+import { parsePartialParts } from "../sheet-schema";
 import { FORGE_EXAMPLES } from "./examples";
 import { REJECTION_TEXT_MAX } from "../constants";
 import {
@@ -64,13 +65,12 @@ function providerError(): never {
 function streamingModel(...replies: (ForgeResult | "refuse" | "error" | (() => Promise<StreamResult>))[]) {
   let index = 0;
   return new MockLanguageModelV4({
-    doStream: async (options) => {
+    doStream: async () => {
       const reply = replies[Math.min(index, replies.length - 1)]!;
       index += 1;
       if (reply === "error") providerError();
       if (reply === "refuse") return streamOf("", "content-filter")();
       if (typeof reply === "function") return reply();
-      void options;
       // The decoder makes the model name every part's finish.
       return streamOf(JSON.stringify(writtenResult(reply)))();
     },

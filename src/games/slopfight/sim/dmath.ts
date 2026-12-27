@@ -123,8 +123,3 @@ function pow2(k: number): number {
   }
   return result;
 }
-
-/** 1 - e^(-rate * dt): the per-step blend of a first-order filter with time constant 1 / rate. */
-export function expBlend(rate: number, dt: number): number {
-  return 1 - exp(-rate * dt);
-}

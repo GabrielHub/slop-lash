@@ -6,7 +6,6 @@ import {
   fightLimitMs,
   fightSeed,
   finalRound,
-  houseCount,
   podium,
   qualifierPairings,
   roundArena,
@@ -25,7 +24,6 @@ describe("seats", () => {
       { slot: 2, human: null },
       { slot: 3, human: null },
     ]);
-    expect([houseCount(2), houseCount(3), houseCount(4)]).toEqual([2, 1, 0]);
   });
 
   it("refuses a human count outside 2-4", () => {

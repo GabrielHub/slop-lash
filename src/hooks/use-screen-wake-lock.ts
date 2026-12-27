@@ -2,32 +2,12 @@
 
 import { useEffect, useRef } from "react";
 
-type WakeLockType = "screen";
-
-type WakeLockSentinelLike = {
-  released: boolean;
-  release: () => Promise<void>;
-  addEventListener?: (
-    type: "release",
-    listener: () => void,
-    options?: AddEventListenerOptions,
-  ) => void;
-};
-
-type NavigatorWithWakeLock = Navigator & {
-  wakeLock?: {
-    request: (type: WakeLockType) => Promise<WakeLockSentinelLike>;
-  };
-};
-
 export function useScreenWakeLock(enabled: boolean) {
-  const sentinelRef = useRef<WakeLockSentinelLike | null>(null);
+  const sentinelRef = useRef<WakeLockSentinel | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined" || typeof document === "undefined") return;
-
-    const wakeLock = (navigator as NavigatorWithWakeLock).wakeLock;
-    if (!enabled || !wakeLock?.request) return;
+    // Absent outside secure contexts, whatever the DOM types say.
+    if (!enabled || !("wakeLock" in navigator)) return;
 
     let disposed = false;
 
@@ -48,14 +28,14 @@ export function useScreenWakeLock(enabled: boolean) {
       if (sentinelRef.current && !sentinelRef.current.released) return;
 
       try {
-        const sentinel = await wakeLock.request("screen");
-        if (disposed || !enabled) {
+        const sentinel = await navigator.wakeLock.request("screen");
+        if (disposed) {
           await sentinel.release().catch(() => undefined);
           return;
         }
 
         sentinelRef.current = sentinel;
-        sentinel.addEventListener?.(
+        sentinel.addEventListener(
           "release",
           () => {
             if (sentinelRef.current === sentinel) {

@@ -89,6 +89,9 @@ export default defineConfig({
           "jsx-a11y/aria-props": "warn",
           "jsx-a11y/aria-proptypes": "warn",
           "jsx-a11y/aria-unsupported-elements": "warn",
+          // role="img" on an SVG wrapper is the usual pattern, and a native <dialog>
+          // or <output> would change how the motion components behave and look.
+          "jsx-a11y/prefer-tag-over-role": "off",
           "jsx-a11y/role-has-required-aria-props": "warn",
           "jsx-a11y/role-supports-aria-props": "warn",
           "nextjs/google-font-display": "warn",
@@ -148,6 +151,14 @@ export default defineConfig({
           "prefer-const": "error",
           "prefer-rest-params": "error",
           "prefer-spread": "error",
+        },
+      },
+      {
+        // React Three Fiber code mutates its GPU objects every frame by design.
+        files: ["src/games/slopfight/stage3d/**"],
+        rules: {
+          "react/immutability": "off",
+          "react/refs": "off",
         },
       },
     ],

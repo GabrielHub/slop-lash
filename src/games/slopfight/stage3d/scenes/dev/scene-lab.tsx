@@ -131,7 +131,7 @@ function forgeScenario(players: number, now: number): { view: RoomView; feed: De
     }
     const forge = { kind: human ? ("SUBMIT" as const) : ("HOUSE" as const), version: 0, startedAt };
     if (now < doneAt) return { ...fighter, ownerId, status: "FORGING", inputKind: kind, champion: null, forge };
-    return { ...fighter, ownerId, status: "READY", inputKind: kind, champion: plan.champion, forge, text: kind === "DESCRIBE" ? plan.champion.bio : null };
+    return { ...fighter, ownerId, status: "READY", inputKind: kind, champion: plan.champion, forge };
   });
   const humans = base.players.slice(0, players);
   const strokes: StageStrokeRow[] = [];

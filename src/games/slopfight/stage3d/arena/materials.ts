@@ -162,7 +162,3 @@ export function createEmissiveMaterial(options: { boost: number; chase?: boolean
   material.customProgramCacheKey = () => "sf-emissive";
   return material as MeshBasicMaterial & { userData: { uniforms: EmissiveUniforms } };
 }
-
-export function disposeMaterials(materials: Iterable<Material>): void {
-  for (const material of materials) material.dispose();
-}
