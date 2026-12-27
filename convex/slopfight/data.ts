@@ -16,6 +16,7 @@ import {
 } from "../../src/games/slopfight/sheet";
 import { ChampionSchema } from "../../src/games/slopfight/sheet-schema";
 import { scoreFight, totalsByPlayer } from "../../src/games/slopfight/scoring";
+import { hypeBeats } from "../../src/games/slopfight/hype";
 import {
   addResult,
   fightLimitMs,
@@ -118,6 +119,12 @@ export async function recordOutcome(
 ): Promise<FightResult> {
   const { events, healthTimeline, ...result } = outcome;
   await ctx.db.patch("slopFightFights", fight._id, { outcome: result, sim });
+  const crowd = await findHype(ctx, fight.gameId, fight.round, fight.step);
+  if (crowd) {
+    await ctx.db.patch("slopFightHype", crowd._id, {
+      beats: hypeBeats(events).map((beat) => ({ ...beat, attempts: [] })),
+    });
+  }
   if (events.length > 0 || healthTimeline.length > 0) {
     await writeReplay(ctx, fight, await findReplay(ctx, fight), { events, healthTimeline });
   }
@@ -598,7 +605,7 @@ export async function decideBySeed(ctx: MutationCtx, fight: Fight): Promise<Figh
 
 /**
  * Puts a fight on the scoreboard, exactly once: the owner's win and finish
- * bonus, correct bets, and both fighters' records.
+ * bonus, correct bets, timed cheers, and both fighters' records.
  */
 export async function scoreFightOnce(ctx: MutationCtx, fight: Fight): Promise<void> {
   if (fight.scoredAt !== undefined || !fight.outcome) return;
@@ -614,8 +621,11 @@ export async function scoreFightOnce(ctx: MutationCtx, fight: Fight): Promise<vo
     isFinal: fight.isFinal,
     winner,
     method,
-    owners: { A: a.ownerId, B: b.ownerId },
+    owners: crowd?.owners ?? { A: a.ownerId, B: b.ownerId },
     bets: bets.map((bet) => ({ playerId: bet.playerId, side: bet.side })),
+    cheers: crowd?.beats?.map((beat) =>
+      beat.attempts.filter((tap) => tap.result === "HIT").map((tap) => tap.playerId),
+    ),
   });
   for (const [playerId, points] of totalsByPlayer(awards)) {
     const player = await ctx.db.get("players", playerId);

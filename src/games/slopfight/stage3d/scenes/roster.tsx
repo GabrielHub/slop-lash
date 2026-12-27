@@ -15,13 +15,12 @@ import { useFrame } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Vector3 } from "three";
 import { getArena } from "../../arenas";
-import { finishGroups } from "../../finishes";
-import { bodyPlanLabel, type Champion } from "../../sheet";
-import { TOY_COLOR_VALUES, type Finish } from "../../vocab";
+import { signatureMove, type Champion } from "../../sheet";
+import { TOY_COLOR_VALUES } from "../../vocab";
 import { useStage } from "../services";
 import { Card, faceZ } from "../ui3d/card";
-import { Chip, chipWidth, MoveRow, PipRow } from "../ui3d/chips";
-import { onCardTone, textOn, UI_COLORS } from "../ui3d/materials";
+import { MoveRow } from "../ui3d/chips";
+import { UI_COLORS } from "../ui3d/materials";
 import { stageSfx } from "../ui3d/sound";
 import { fitTextSize, StageText } from "../ui3d/text";
 import { WalkingChampion } from "./champions";
@@ -33,7 +32,7 @@ import type { ArenaNodes } from "../arena/nodes";
 
 /** Roster card size (world units) and how far upstage of its mark it stands. */
 export const ROSTER_CARD_W = 1.4;
-export const ROSTER_CARD_H = 1.34;
+export const ROSTER_CARD_H = 0.76;
 const CARD_BEHIND = 0.95;
 /** Room left between the card's top and the top of the roster wide's frame. */
 const CARD_TOP_MARGIN = 0.32;
@@ -125,7 +124,7 @@ export function RosterScene({ input, nodes }: PhaseSceneProps) {
   const arenaName = getArena(input.arena).name;
   return (
     <>
-      <SceneMarquee nodes={nodes} text="THE ROSTER" sub={`Round ${round} · ${arenaName}`} />
+      {!cards.some(Boolean) && <SceneMarquee nodes={nodes} text="THE ROSTER" sub={`Round ${round} · ${arenaName}`} />}
       <ScoreboardSign nodes={nodes} lines={[`ROUND ${round}`, arenaName.toUpperCase()]} />
       {walkers.map((walker, index) => (
         <WalkingChampion
@@ -192,8 +191,6 @@ export function rosterCamera(nodes: ArenaNodes | null): RosterCamera {
   return { position: anchor.position.toArray(), target: anchor.target.toArray(), fov: anchor.fov };
 }
 
-const traitLabel = (trait: string) => trait.replace(/_/g, " ");
-
 interface RosterCardProps {
   fighter: SceneFighter;
   champion: Champion;
@@ -202,26 +199,7 @@ interface RosterCardProps {
   settled: boolean;
 }
 
-/** A finish chip's paint: the finish's own signature colour. */
-const FINISH_CHIP: Readonly<Record<Finish, string>> = {
-  vinyl: UI_COLORS.bone,
-  metal: "#A9B2BB",
-  gold: "#E8B53C",
-  crystal: "#BFDFFA",
-  stone: "#8F8B83",
-  wood: "#A86F3C",
-  ice: "#AEE6F2",
-  lava: "#E8552A",
-  slime: "#93D93F",
-  glow: "#4FD9B6",
-};
-
-/**
- * The roster card: the champion's name on its colour, the body-plan tag and
- * owner, its three moves with their type glyphs and power, two chips (its
- * first trait, then what it is made of when that is not all vinyl, else its
- * second trait) and its three stats as pips.
- */
+/** The line-up spotlights one signature move. Full stats stay on the phone. */
 export function RosterCard({ fighter, champion, mark, shot, settled }: RosterCardProps) {
   const W = ROSTER_CARD_W;
   const H = ROSTER_CARD_H;
@@ -229,28 +207,9 @@ export function RosterCard({ fighter, champion, mark, shot, settled }: RosterCar
   const yaw = yawToward(position, shot.position);
   const palette = champion.palette;
   const primary = TOY_COLOR_VALUES[palette.primary].hex;
-  const secondary = onCardTone(TOY_COLOR_VALUES[palette.secondary].hex);
-  const accent = onCardTone(TOY_COLOR_VALUES[palette.accent].hex);
-  const z = faceZ();
-  const left = -W / 2 + 0.07;
-  const tag = bodyPlanLabel(champion);
-  const tagSize = 0.08;
   const owner = fighter.ownerName ? `by ${fighter.ownerName}` : "House champion";
-  const d = settled ? 0 : 0.45;
-  const finish = finishGroups(champion)[0];
-  const chips = [
-    ...champion.traits.slice(0, finish ? 1 : 2).map((trait, index) => {
-      const color = index === 0 ? secondary : accent;
-      return { key: trait, label: traitLabel(trait), color, textColor: textOn(color) };
-    }),
-    ...(finish
-      ? [{ key: finish.finish, label: finish.label, color: FINISH_CHIP[finish.finish], textColor: textOn(FINISH_CHIP[finish.finish]) }]
-      : []),
-  ];
-  // Rows from the top: band 0.2, tag row, three moves, then chips | pips.
-  const tagY = H / 2 - 0.33;
-  const moveY = (index: number) => tagY - 0.19 - index * 0.15;
-  const bottomY = moveY(2) - 0.2;
+  const move = signatureMove(champion);
+  const z = faceZ();
   return (
     <group position={position} rotation={[0, yaw, 0]}>
       <Card
@@ -260,66 +219,33 @@ export function RosterCard({ fighter, champion, mark, shot, settled }: RosterCar
         height={H}
         accent={primary}
         title={champion.name}
-        titleSize={fitTextSize(champion.name, W * 0.86, 0.13)}
+        bandHeight={0.25}
+        titleSize={fitTextSize(champion.name, W * 0.86, 0.16)}
         seed={fighter.slot + 3}
         idle={0.5}
         glow={0.14}
       >
-        <Chip label={tag} size={tagSize} color={UI_COLORS.plum} textColor={UI_COLORS.bone} position={[left + chipWidth(tag, tagSize) / 2, tagY, z + 0.01]} appearDelay={d} />
         <Suspense fallback={null}>
           <StageText
-            size={fitTextSize(owner, W * 0.44, 0.08)}
-            color={UI_COLORS.inkDim}
+            size={fitTextSize(owner, W * 0.88, 0.105)}
+            color={UI_COLORS.ink}
             outline={0}
-            glow={0.08}
-            anchorX="right"
-            position={[W / 2 - 0.08, tagY, z + 0.006]}
+            glow={0.12}
+            position={[0, -0.008, z + 0.006]}
             castShadow={false}
           >
             {owner}
           </StageText>
         </Suspense>
-        {champion.moves.slice(0, 3).map((move, index) => (
-          <MoveRow
-            key={index}
-            name={move.name}
-            type={move.type}
-            power={move.power}
-            width={W - 0.16}
-            size={0.082}
-            position={[0, moveY(index), z + 0.004]}
-            appearDelay={d + 0.12 + index * 0.12}
-            sound={!settled}
-          />
-        ))}
-        {chips.map(({ key, label, color, textColor }, index) => {
-          // Clear of the pip column (which starts at W / 2 - 0.07 - W * 0.5).
-          const size = Math.min(0.08, (W * 0.38) / Math.max(1, label.length * 0.62 + 1.5));
-          return (
-            <Chip
-              key={key}
-              label={label}
-              size={size}
-              color={color}
-              textColor={textColor}
-              position={[left + chipWidth(label, size) / 2, bottomY - index * 0.15, z + 0.01]}
-              appearDelay={d + 0.5 + index * 0.1}
-              sound={!settled}
-            />
-          );
-        })}
-        {(["heft", "reach", "chaos"] as const).map((stat, index) => (
-          <PipRow
-            key={stat}
-            label={stat.toUpperCase()}
-            value={champion.stats[stat]}
-            width={W * 0.5}
-            size={0.08}
-            color={onCardTone(primary)}
-            position={[W / 2 - 0.07 - (W * 0.5) / 2, bottomY + 0.06 - index * 0.11, z + 0.004]}
-            appearDelay={d + 0.6 + index * 0.08}
-          />
-        ))}
+        <MoveRow
+          name={move.name}
+          type={move.type}
+          width={W - 0.24}
+          size={0.112}
+          position={[0, -0.212, z + 0.004]}
+          appearDelay={settled ? 0 : 0.48}
+          sound={!settled}
+        />
       </Card>
     </group>
   );

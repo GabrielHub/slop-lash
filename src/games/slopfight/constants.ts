@@ -7,12 +7,12 @@ export const MAX_PLAYERS = 4;
 export const CHAMPIONS = 4;
 
 // Phase timers, in seconds.
-export const BUILD_SECONDS = 90;
+export const BUILD_SECONDS = 75;
 /** The line-up: all four walk out together, their cards rise, one line for the round. */
-export const ROSTER_SECONDS = 10;
-export const FACE_OFF_SECONDS = 12;
+export const ROSTER_SECONDS = 7;
+export const FACE_OFF_SECONDS = 11;
 /** Face-off never settles early before this many seconds, so the notes read (the TV spotlights each one; faceoff-plan.ts). */
-export const FACE_OFF_MIN_SECONDS = 11;
+export const FACE_OFF_MIN_SECONDS = 8;
 /**
  * RESULT with its instant replay: the entry wipe (about 0.4 s), the replay
  * and its wipe out (2.6 to 3.3 s), up to 1.7 s of the winner's pose on the
@@ -23,14 +23,14 @@ export const FACE_OFF_MIN_SECONDS = 11;
 export const RESULT_SECONDS = 8;
 /** A seed-decided fight has no moment to replay: the coin, the verdict and the payouts keep the old 6 s. */
 export const COIN_RESULT_SECONDS = 6;
-export const STANDINGS_SECONDS = 8;
-export const UPGRADE_SECONDS = 30;
+export const STANDINGS_SECONDS = 6;
+export const UPGRADE_SECONDS = 25;
 /** Foundry waits this long for an in-flight forge before it parks. */
 export const FOUNDRY_WATCHDOG_SECONDS = 60;
 
 // Fight clock, in milliseconds of sim time.
 export const FIGHT_LIMIT_MS = 30_000;
-/** House-versus-house fights are bets only and shorter. */
+/** House-versus-house fights have a shorter timer. */
 export const HOUSE_FIGHT_LIMIT_MS = 20_000;
 /** After a tied timeout, the first hit wins inside this window. */
 export const SUDDEN_DEATH_MS = 10_000;

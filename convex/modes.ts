@@ -5,6 +5,8 @@ import { matchslopJobHandlers, matchslopMode } from "./matchslop/mode";
 import { quizslopMode } from "./quizslop/mode";
 import { slopfightJobHandlers, slopfightMode } from "./slopfight/mode";
 import { sloplashJobHandlers, sloplashMode } from "./sloplash/mode";
+import { slopserveMode } from "./slopserve/mode";
+import { slopspinMode } from "./slopspin/mode";
 
 /** Every game mode the engine can run. */
 const MODES: Record<GameType, GameMode> = {
@@ -12,6 +14,8 @@ const MODES: Record<GameType, GameMode> = {
   MATCHSLOP: matchslopMode,
   QUIZSLOP: quizslopMode,
   SLOPFIGHT: slopfightMode,
+  SLOPSERVE: slopserveMode,
+  SLOPSPIN: slopspinMode,
 };
 
 /** Every AI job kind, keyed the same way as the runners in `jobRunner.ts`. */

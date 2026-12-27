@@ -72,6 +72,50 @@ afterEach(() => {
 });
 
 describe("rooms", () => {
+  test.each([
+    ["SLOPSERVE", "SERVE", 1],
+    ["SLOPSPIN", "LAUNCH", 5],
+  ] as const)(
+    "%s keeps a fixed clock and starts a fresh arcade rematch",
+    async (gameType, phase, totalRounds) => {
+      vi.useFakeTimers();
+      const t = setup();
+      const { capability, roomCode } = await createRoom(t, {
+        gameType,
+        timersDisabled: true,
+        totalRounds: 8,
+        tutorial: true,
+        ttsMode: "ON",
+      });
+      const guest = await t.action(api.rooms.join, { roomCode, name: "Ana" });
+      await t.mutation(api.presence.heartbeat, {
+        capability: guest.capability,
+        tabId: TAB,
+        interval: 5000,
+      });
+      await t.mutation(api.engine.start, { capability });
+      const first = await room(t, capability);
+      expect(first.tutorialStartedAt).not.toBeNull();
+      await t.mutation(api.engine.start, { capability });
+      expect(await room(t, capability)).toMatchObject({
+        phase,
+        totalRounds,
+        timersDisabled: false,
+        ttsMode: "OFF",
+        phaseDeadline: expect.any(Number),
+      });
+      await t.mutation(api.engine.end, { capability });
+      await t.mutation(api.rooms.playAgain, { capability, gameId: first.id });
+      await t.mutation(api.engine.start, { capability });
+      const again = await view(t, guest.capability);
+      expect(again.room).toMatchObject({ phase, gameNumber: 2, totalRounds });
+      expect(again.room.id).not.toBe(first.id);
+      expect(again.players.map((player) => player.score)).toEqual([0, 0]);
+      const tv = await t.query(api.views.watch, { roomCode });
+      expect(tv.mode).toEqual(again.mode);
+    },
+  );
+
   test("joins a lobby and refuses strangers once the game starts", async () => {
     const t = setup();
     const host = await createRoom(t);

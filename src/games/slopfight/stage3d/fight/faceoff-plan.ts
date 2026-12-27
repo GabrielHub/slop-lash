@@ -2,7 +2,7 @@
 // walk to the marks under the slam, The Voice's lines in turn, the walk arc
 // from the roster mark to the face-off mark, which hazard card to hang, how a
 // matchup note reads, and when each card takes the spotlight (big, one at a
-// time) before it flies to its slot on the wall.
+// time) before it clears the frame.
 
 import { MathUtils, type Vector3, type Vector3Tuple } from "three";
 import { ARENAS, type ArenaId, type Hazard } from "../../arenas";
@@ -34,9 +34,9 @@ export const FACE_OFF_LINE_GAP_MS = 500;
  * face-off holds from the first frame.
  */
 export const FACE_OFF_PLAN: FaceOffPlan = {
-  walk: { A: [0.2, 2.2], B: [0.3, 2.3] },
-  standAt: 2.3,
-  cardsAt: 2.75,
+  walk: { A: [0.2, 1.8], B: [0.3, 1.9] },
+  standAt: 1.9,
+  cardsAt: 2.15,
   callAt: 0.35,
 };
 
@@ -76,10 +76,10 @@ export function chainFaceOffLines(
 
 /** A spotlit card slams in over this long... */
 export const SPOTLIGHT_IN_S = 0.24;
-/** ...and, its time up, flies to its slot on the wall over this long. */
-export const SPOTLIGHT_OUT_S = 0.42;
+/** ...and exits in this long. */
+export const SPOTLIGHT_OUT_S = 0.18;
 /** The next card slams in this long after the last one starts to fly. */
-export const SPOTLIGHT_STEP_S = 0.18;
+const SPOTLIGHT_STEP_S = SPOTLIGHT_OUT_S;
 /** Holds shrink to fit the face-off, never under this (or the natural hold, if shorter). */
 const SPOTLIGHT_MIN_HOLD_S = 1;
 /** The spotlights land by then: the face-off may close once every bet is in. */
@@ -92,9 +92,9 @@ export function spotlightHold(text: string, hazard = false): number {
 
 /**
  * Each card's spotlight [at, until] in seconds (at: it slams in; until: it
- * starts to fly to the wall), back to back from `startAt`, with the holds
+ * starts to leave), back to back from `startAt`, with the holds
  * shortened alike (none under a second, or its natural hold if shorter) so
- * the last one lands on the wall by `endBy`. Too many cards to fit even at
+ * the last one clears the frame by `endBy`. Too many cards to fit even at
  * the shortest run past it.
  */
 export function spotlightTimes(holds: readonly number[], startAt: number, endBy = SPOTLIGHT_END_S): Array<[number, number]> {
@@ -213,51 +213,13 @@ export function noteLine(note: { reason: string; modifies: ModifierKey; value: n
 }
 
 // ---------------------------------------------------------------------------
-// The card grid and where it hangs on screen
+// The size of each card and where it appears on screen
 // ---------------------------------------------------------------------------
 
 export const NOTE_W = 0.8;
 export const NOTE_H = 0.4;
 export const HAZARD_W = 1.2;
 export const HAZARD_H = 0.4;
-const COLUMN_GAP = 0.14;
-const ROW_GAP = 0.1;
-const HAZARD_GAP = 0.14;
-
-/** The cards in their own (camera-facing) frame: the hazard card's centre at the origin, the notes in rows of two above it, the first ones on top. */
-export interface CardGrid {
-  notes: Vector3Tuple[];
-  /** The "Voice is thinking" card: the lowest note row. */
-  thinking: Vector3Tuple;
-  hazard: Vector3Tuple;
-  width: number;
-  height: number;
-  /** The grid's vertical middle above the origin. */
-  centreY: number;
-}
-
-export function cardGrid(noteCount: number): CardGrid {
-  const count = Math.min(4, Math.max(0, noteCount));
-  const rows = Math.max(1, Math.ceil(count / 2));
-  const rowY = (fromBottom: number) => HAZARD_H / 2 + HAZARD_GAP + NOTE_H / 2 + fromBottom * (NOTE_H + ROW_GAP);
-  const notes: Vector3Tuple[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const row = Math.floor(index / 2);
-    const inRow = Math.min(2, count - row * 2);
-    const x = inRow === 1 ? 0 : ((index % 2 === 0 ? -1 : 1) * (NOTE_W + COLUMN_GAP)) / 2;
-    notes.push([x, rowY(rows - 1 - row), 0]);
-  }
-  const top = rowY(rows - 1) + NOTE_H / 2;
-  const bottom = -HAZARD_H / 2;
-  return {
-    notes,
-    thinking: [0, rowY(0), 0],
-    hazard: [0, 0, 0],
-    width: count >= 2 ? 2 * NOTE_W + COLUMN_GAP : Math.max(NOTE_W, HAZARD_W),
-    height: top - bottom,
-    centreY: (top + bottom) / 2,
-  };
-}
 
 /** The cards' body font advance per character, in ems (measured off a rendered card, a little generous). */
 const EM_ADVANCE = 0.6;
@@ -308,16 +270,16 @@ export interface CardGap {
 }
 
 /**
- * The NDC x span the card grid hangs in: on the far side of the nearer
+ * The NDC x span the card hangs in: on the far side of the nearer
  * fighter (the big one in the foreground of a low face-off shot), between
- * the two fighters when the grid fits there (`needed` wide), else beyond the
- * far fighter, else whichever of those still fits the grid shrunk (`minimum`
+ * the two fighters when the card fits there (`needed` wide), else beyond the
+ * far fighter, else whichever of those still fits the card shrunk (`minimum`
  * wide), else between them reaching over the inner part of the near fighter
  * (it is the blurred foreground; up to 45% of it), else that whole side of
  * the frame (the cards then hang in front of the far fighter).
  *
  * `keep` is the choice already on screen: it holds until clearly worse and
- * the others need clearly more room, so a slow push-in cannot flip the grid
+ * the others need clearly more room, so a slow push-in cannot flip the card
  * back and forth across a fighter at a threshold.
  */
 export function cardGap(a: ScreenSpan, b: ScreenSpan, needed: number, minimum = needed * 0.7, keep: GapKind | null = null, margin = 0.04): CardGap {
@@ -356,10 +318,9 @@ export interface NoteView {
 }
 
 export function notesOf(fight: Pick<FightRow, "applied" | "notes">): NoteView[] {
-  if (fight.applied.length > 0) {
-    return fight.applied
-      .filter((note) => !note.dropped)
-      .map((note, index) => ({ key: `${index}:${note.reason}`, side: note.side, line: noteLine(note) }));
-  }
-  return fight.notes.map((note, index) => ({ key: `${index}:${note.reason}`, side: note.side, line: noteLine(note) }));
+  // The face-off is a preview. One hook per fighter leaves time for the bet.
+  const notes = fight.applied.length ? fight.applied.filter((note) => !note.dropped) : fight.notes;
+  return notes
+    .filter((note, index) => notes.findIndex((other) => other.side === note.side) === index)
+    .map((note) => ({ key: `${note.side}:${note.reason}`, side: note.side, line: noteLine(note) }));
 }

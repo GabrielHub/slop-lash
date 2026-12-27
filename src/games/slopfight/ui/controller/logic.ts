@@ -1,5 +1,4 @@
-// Pure helpers behind the phone screens: the stroke send queue, the live
-// health bars, hype batching, the per-phase "still has something to do", the
+// Pure helpers behind the phone screens: the stroke send queue, the
 // upgrade's material starters and the waiting lines (champions, bets). No React, no Convex: tested in logic.test.ts.
 
 import { STROKES_PER_BATCH } from "../../constants";
@@ -75,58 +74,6 @@ export function applyLocal(strokes: readonly Stroke[], item: QueueItem): Stroke[
   if (item.kind === "stroke") return [...strokes, item.stroke];
   if (item.kind === "undo") return strokes.slice(0, -1);
   return [];
-}
-
-// ---------------------------------------------------------------------------
-// Health bars
-// ---------------------------------------------------------------------------
-
-export interface Health {
-  A: number;
-  B: number;
-}
-
-/**
- * Each side's health at sim time `ms` from the stored `[ms, a, b]` samples,
- * interpolated between the two samples around it. Before the first sample it
- * is the first; after the last, the last.
- */
-export function healthAt(timeline: readonly (readonly number[])[], ms: number): Health | null {
-  const first = timeline[0];
-  if (!first) return null;
-  if (ms <= first[0]!) return { A: first[1]!, B: first[2]! };
-  let low = 0;
-  let high = timeline.length - 1;
-  if (ms >= timeline[high]![0]!) return { A: timeline[high]![1]!, B: timeline[high]![2]! };
-  // Largest index whose time is <= ms.
-  while (low < high) {
-    const mid = (low + high + 1) >> 1;
-    if (timeline[mid]![0]! <= ms) low = mid;
-    else high = mid - 1;
-  }
-  const before = timeline[low]!;
-  const after = timeline[low + 1] ?? before;
-  const span = after[0]! - before[0]!;
-  const t = span > 0 ? (ms - before[0]!) / span : 1;
-  return {
-    A: before[1]! + (after[1]! - before[1]!) * t,
-    B: before[2]! + (after[2]! - before[2]!) * t,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Hype
-// ---------------------------------------------------------------------------
-
-/** Taps one hype call may carry (the server caps a call at 20). */
-export const HYPE_PER_CALL = 20;
-/** Local taps respond immediately; crowd updates coalesce to at most one call per second. */
-export const HYPE_FLUSH_MS = 1_000;
-
-/** Splits banked taps into what to send now and what stays banked. */
-export function takeHype(banked: number): { send: number; rest: number } {
-  const send = Math.min(HYPE_PER_CALL, Math.max(0, Math.floor(banked)));
-  return { send, rest: Math.max(0, banked - send) };
 }
 
 // ---------------------------------------------------------------------------

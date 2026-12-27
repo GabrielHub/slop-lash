@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import { PHONE_SCREEN } from "@/tutorial/kit";
-import { clamp, ease, mix, progress } from "@/tutorial/timeline";
+import { clamp, ease, progress } from "@/tutorial/timeline";
+import { HYPE_POINTS } from "../hype";
 import { Doodle, type Ink } from "./doodles";
 import { CREAM, INK, TOY } from "./look";
 import { CAST, ToyArt, type ToyKind } from "./toys";
@@ -275,55 +276,40 @@ export function PhoneHealth({ name, health, max, side }: { name: string; health:
   );
 }
 
-/** Fight: two health bars and the Hype! button, mashed at `taps` (local seconds). */
+/** The shark lands the hit. The left pad lights and the viewer taps once. */
 export function HypeScreen({
   t,
-  taps,
+  hit,
+  tap,
   health,
 }: {
   t: number;
-  taps: readonly number[];
+  hit: number;
+  tap: number;
   health: { A: number; B: number };
 }) {
-  let press = 0;
-  let count = 0;
-  for (const tap of taps) {
-    if (t >= tap) count++;
-    press = Math.max(press, t >= tap ? 1 - progress(t, tap, 0.14, ease.out) : 0);
-  }
+  const lit = t >= hit && t < tap;
+  const press = t >= tap ? 1 - progress(t, tap, 0.14, ease.out) : 0;
   return (
     <Screen className="gap-[12px]">
       <PhoneHealth name="Sir Chompsalot" health={health.A} max={110} side="A" />
       <PhoneHealth name="Crumb Lord" health={health.B} max={120} side="B" />
-      <div className="relative mt-auto flex flex-col items-center gap-[14px] pb-[20px]">
+      <div className="my-auto text-center font-display text-[38px] font-black text-ink">
+        <Kicker>Hype!</Kicker>
+        {t >= tap ? `+${HYPE_POINTS} points!` : "Tap the lit fighter"}
+      </div>
+      <div className="mb-[48px] grid grid-cols-2 gap-[12px] font-display text-[26px] font-bold">
         <div
-          className="relative grid size-[260px] place-items-center rounded-full bg-punch font-display text-[62px] font-black uppercase tracking-wide text-accent-ink"
-          style={{
-            transform: `translateY(${press * 8}px) scale(${1 - press * 0.08})`,
-            boxShadow: `0 ${12 - press * 9}px 0 0 color-mix(in srgb, var(--punch) 55%, #2a1a1f)`,
-          }}
+          className={`flex h-[240px] flex-col items-center justify-center gap-3 rounded-3xl border-4 border-teal ${lit ? "bg-teal text-accent-ink" : "bg-surface text-teal"}`}
+          style={{ transform: `scale(${lit ? 1.06 : 1 - press * 0.08})`, boxShadow: lit ? "0 0 28px var(--teal)" : "0 6px var(--teal)" }}
         >
-          Hype!
-          {taps.map((tap, index) => {
-            const life = progress(t, tap, 0.6, ease.out);
-            if (t < tap || life >= 1) return null;
-            return (
-              <span
-                key={index}
-                className="pointer-events-none absolute font-display text-[40px] font-black text-punch"
-                style={{
-                  right: 10 + (index % 3) * 26,
-                  top: -10,
-                  transform: `translateY(${-life * 70}px) scale(${mix(0.8, 1.25, life)})`,
-                  opacity: 1 - life,
-                }}
-              >
-                +1
-              </span>
-            );
-          })}
+          <Plate kind="shark" size={120} />
+          {lit ? "TAP!" : "Shark"}
         </div>
-        <p className="text-[19px] font-semibold text-ink-dim">{count > 0 ? "The crowd gets louder." : "Mash it."}</p>
+        <div className="flex h-[240px] flex-col items-center justify-center gap-3 rounded-3xl border-4 border-gold bg-surface text-gold" style={{ boxShadow: "0 6px var(--gold)" }}>
+          <Plate kind="toaster" size={120} />
+          Toaster
+        </div>
       </div>
     </Screen>
   );

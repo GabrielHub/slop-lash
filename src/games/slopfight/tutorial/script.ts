@@ -36,7 +36,7 @@ export const script: TutorialScript = {
     },
     {
       id: "bet",
-      say: "Before every fight, bet on who wins. During the fight, smash the hype button. [deadpan] It doesn't help. It feels amazing.",
+      say: "Before every fight, bet on who wins. During the fight, tap the lit fighter for Hype. Earn 25 points.",
     },
     { id: "finish", say: "Knock them out, or knock them off the edge, for bonus points." },
     {

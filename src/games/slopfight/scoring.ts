@@ -1,9 +1,10 @@
 // SlopFight points (docs/slopfight.md section 3, "Scoring"): flat and legible. The owner of
 // the winning champion scores the win (doubled in the Final) plus a bonus for
 // a KO or a ring-out; every correct bet scores (doubled in the Final). House
-// champions have no owner, so they score nothing and take nothing. Hype is
-// worth nothing. Pure; the Convex mode applies the awards once per fight.
+// champions have no owner. Hype pays per successful reaction, even on a
+// losing bet. The Convex mode applies the awards once per fight.
 
+import { HYPE_POINTS, MAX_HYPE_BEATS } from "./hype";
 import {
   BET_POINTS,
   FINAL_BET_POINTS,
@@ -15,7 +16,7 @@ import {
 export type FightSide = "A" | "B";
 export type FightMethod = "KO" | "RINGOUT" | "DECISION" | "SUDDEN_DEATH";
 
-export type AwardReason = "WIN" | "FINISH" | "BET";
+export type AwardReason = "WIN" | "FINISH" | "BET" | "HYPE";
 
 export interface Award<PlayerId extends string = string> {
   playerId: PlayerId;
@@ -30,6 +31,8 @@ export interface FightScoreInput<PlayerId extends string = string> {
   /** Each side's owner, or null for a house champion. */
   owners: Record<FightSide, PlayerId | null>;
   bets: readonly { playerId: PlayerId; side: FightSide }[];
+  /** Players who hit each distinct Hype beat. */
+  cheers?: readonly (readonly PlayerId[])[];
 }
 
 /** Whether a method earns the owner's finish bonus. */
@@ -45,7 +48,7 @@ export function betPoints(isFinal: boolean): number {
   return isFinal ? FINAL_BET_POINTS : BET_POINTS;
 }
 
-/** Every award one fight pays, in a stable order (win, finish, then bets). */
+/** One line per player and reason, in a stable order. */
 export function scoreFight<PlayerId extends string>(
   input: FightScoreInput<PlayerId>,
 ): Award<PlayerId>[] {
@@ -66,6 +69,13 @@ export function scoreFight<PlayerId extends string>(
       awards.push({ playerId: bet.playerId, reason: "BET", points: betPoints(input.isFinal) });
     }
   }
+  const bonuses = new Map<PlayerId, number>();
+  for (const hit of input.cheers?.slice(0, MAX_HYPE_BEATS) ?? []) {
+    for (const player of new Set(hit)) {
+      bonuses.set(player, (bonuses.get(player) ?? 0) + HYPE_POINTS);
+    }
+  }
+  for (const [playerId, points] of bonuses) awards.push({ playerId, reason: "HYPE", points });
   return awards;
 }
 

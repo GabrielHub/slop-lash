@@ -145,7 +145,16 @@ function ControllerColumn({ variant }: { variant: "phone" | "docked" }) {
       {phone && <PhoneBar />}
       {/* Padded by what an iOS keyboard covers, so the page can scroll its end above it. */}
       <div className="relative flex flex-1 flex-col pb-[var(--keyboard-inset)]">
-        <Scene id={tutorial ? "tutorial" : lobby ? "lobby" : phaseKey(view)} surface="phone">
+        <Scene
+          id={
+            tutorial
+              ? "tutorial"
+              : lobby
+                ? "lobby"
+                : (ui.controllerSceneKey?.(view) ?? phaseKey(view))
+          }
+          surface="phone"
+        >
           {tutorial ? (
             <PhoneTutorial run={tutorial} docked={!phone} />
           ) : lobby && !ui.ownsLobby ? (

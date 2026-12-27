@@ -5,8 +5,10 @@ import { requireHost, requirePlayer } from "../capabilities";
 import { enterPhase, settle } from "../engine";
 import {
   DESCRIBE_TEXT_MAX,
+  FIGHT_LEAD_MS,
   UPGRADE_TEXT_MAX,
 } from "../../src/games/slopfight/constants";
+import { judgeHype } from "../../src/games/slopfight/hype";
 import {
   isBlankDoodle,
   layerRoom,
@@ -23,12 +25,13 @@ import {
   findForgeStream,
   findHype,
   findOwnFighter,
+  keepChampion,
   loadFighterStrokeRows,
   retryForges as restartForges,
   startForge,
   type Fighter,
 } from "./data";
-import { foundryWatchdog, isParked } from "./mode";
+import { foundryWatchdog, isParked, queueMatchups } from "./mode";
 import {
   fightSideValidator,
   inputKindValidator,
@@ -44,8 +47,6 @@ import { forgePartTarget } from "./view";
 
 /** The stage's typing shimmer needs no more than one keystroke stamp this often. */
 export const TYPING_THROTTLE_MS = 3_000;
-/** Hype taps one call may carry (phones coalesce them). */
-export const HYPE_MAX_PER_CALL = 20;
 /** Stroke rows one layer can hold (a batch carries at least one stroke). */
 const MAX_LAYER_ROWS = 512;
 
@@ -348,6 +349,25 @@ export const submitUpgrade = mutation({
   },
 });
 
+/** A player happy with their champion needn't wait out the upgrade clock. */
+export const skipUpgrade = mutation({
+  args: { capability: v.string(), phaseGeneration: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { game, player } = await requireSeat(ctx, args.capability);
+    if (game.phase !== "UPGRADE" || game.phaseGeneration !== args.phaseGeneration) {
+      throw new ConvexError("That upgrade closed");
+    }
+    const fighter = await myFighter(ctx, game, player._id);
+    if (fighter.version >= game.round) return null;
+    if (fighter.status !== "READY") throw new ConvexError("This champion is still in the Foundry");
+    await keepChampion(ctx, fighter, game.round);
+    await queueMatchups(ctx, game);
+    await settle(ctx, game._id);
+    return null;
+  },
+});
+
 /** One bet per player on the fight in the face-off, changeable until it closes. */
 export const placeBet = mutation({
   args: { capability: v.string(), fightId: v.id("slopFightFights"), side: fightSideValidator },
@@ -376,29 +396,38 @@ export const placeBet = mutation({
 });
 
 /**
- * Hype from a non-owner during the fight: a counter for the crowd and the
- * confetti, worth no points. It cheers the side given, else the side the
- * player bet on, else the underdog.
+ * One reaction per seat and beat. The simulation is already settled, so a
+ * cheer can earn personal points but can never change the fight or the draw.
  */
 export const hype = mutation({
-  args: { capability: v.string(), count: v.number(), side: v.optional(fightSideValidator) },
-  returns: v.null(),
+  args: {
+    capability: v.string(),
+    fightId: v.id("slopFightFights"),
+    beat: v.number(),
+    side: fightSideValidator,
+  },
+  returns: v.union(v.null(), v.literal("EARLY"), v.literal("HIT"), v.literal("MISS")),
   handler: async (ctx, args) => {
     const { game, player } = await requireSeat(ctx, args.capability);
-    if (game.phase !== "FIGHT") return null;
+    if (game.phase !== "FIGHT" || !Number.isInteger(args.beat)) return null;
     const crowd = await findHype(ctx, game._id, game.round, game.step);
-    if (!crowd) return null;
-    if (crowd.owners.A === player._id || crowd.owners.B === player._id) {
-      throw new ConvexError("Owners can't hype their own fight");
-    }
-    const count = Math.min(HYPE_MAX_PER_CALL, Math.max(0, Math.floor(args.count)));
-    if (!Number.isFinite(count) || count === 0) return null;
-    const bet = args.side === undefined ? await findBet(ctx, crowd.fightId, player._id) : null;
-    const side = args.side ?? bet?.side ?? (crowd.hype.A <= crowd.hype.B ? "A" : "B");
+    if (crowd?.fightId !== args.fightId || !crowd.beats) return null;
+    const beat = crowd.beats[args.beat];
+    if (!beat) return null;
+    const previous = beat.attempts.find((tap) => tap.playerId === player._id);
+    if (previous) return previous.result;
+    // FIGHT restarts with a fresh phaseStartedAt if its simulation finished late.
+    const ms = Date.now() - game.phaseStartedAt - FIGHT_LEAD_MS;
+    const result = judgeHype(beat, ms, args.side);
+    if (!result) return null;
+    beat.attempts.push({ playerId: player._id, result });
     await ctx.db.patch("slopFightHype", crowd._id, {
-      hype: { ...crowd.hype, [side]: crowd.hype[side] + count },
+      beats: crowd.beats,
+      hype: result === "HIT"
+        ? { ...crowd.hype, [beat.side]: crowd.hype[beat.side] + 1 }
+        : crowd.hype,
     });
-    return null;
+    return result;
   },
 });
 

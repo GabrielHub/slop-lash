@@ -528,24 +528,21 @@ function BuildWork({ fighter }: { fighter: FighterView }) {
 
   if (!kind) {
     return (
-      <Screen>
-        <div className="flex flex-col items-center gap-1 pt-2 text-center">
-          <Kicker>Build your champion</Kicker>
-          <h2 className="font-display text-3xl font-bold text-ink">How do you want to make it?</h2>
-        </div>
+      <Screen center>
+        <h2 className="text-center font-display text-3xl font-bold text-ink">Make a fighter</h2>
         <div className="flex flex-col gap-3">
           <ChoiceButton
             tone="punch"
             icon={<PencilIcon />}
             title="Draw it"
-            hint="Doodle a fighter. Bad drawings welcome."
+            hint="Bad drawings welcome."
             onClick={() => choose("DRAW")}
           />
           <ChoiceButton
             tone="teal"
             icon={<TypeIcon />}
             title="Describe it"
-            hint="One line. The Foundry does the rest."
+            hint="One line is enough."
             onClick={() => choose("DESCRIBE")}
           />
         </div>
@@ -640,6 +637,7 @@ export function UpgradeScreen() {
 
 function UpgradeWork({ fighter, round }: { fighter: FighterView; round: number }) {
   const { view } = useRoom();
+  const skip = useRoomAction();
   const champion = fighter.champion!;
   const [kind, setKind] = useState<InputKind | null>(null);
   const sync = useStrokeSync(round);
@@ -684,7 +682,14 @@ function UpgradeWork({ fighter, round }: { fighter: FighterView; round: number }
             onClick={() => setKind("DRAW")}
           />
         </div>
-        <p className="text-center text-sm text-ink-dim">Add nothing and it fights as it is.</p>
+        <ErrorBanner error={skip.error} className="" />
+        <BigButton
+          tone="quiet"
+          disabled={skip.pending || fighter.status !== "READY"}
+          onClick={() => void skip.act(api.slopfight.play.skipUpgrade, { phaseGeneration: view.room.phaseGeneration })}
+        >
+          Keep my fighter as is
+        </BigButton>
       </Screen>
     );
   }

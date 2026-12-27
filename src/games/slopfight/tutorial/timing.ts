@@ -2,9 +2,10 @@
 // eleven_v4). Re-run it after editing script.ts. Relative imports: Convex reads it too.
 import type { TutorialTiming } from "../../../tutorial/timeline";
 
+// The Hype demonstration at 42–47s is captioned over fight effects.
 export const timing: TutorialTiming = {
   durationMs: 66080,
-  audio: "/tutorials/slopfight/voice.mp3?v=1d2498e1",
+  audio: "/tutorials/slopfight/voice.mp3?v=c388b31d",
   lines: [
     {
       id: "intro",
@@ -486,7 +487,7 @@ export const timing: TutorialTiming = {
     },
     {
       id: "bet",
-      text: "Before every fight, bet on who wins. During the fight, smash the hype button. It doesn't help. It feels amazing.",
+      text: "Before every fight, bet on who wins. During the fight, tap the lit fighter for Hype. Earn 25 points.",
       start: 39.58,
       end: 47.06,
       words: [
@@ -541,7 +542,7 @@ export const timing: TutorialTiming = {
           end: 42.86,
         },
         {
-          text: "smash",
+          text: "tap",
           start: 43.2,
           end: 43.56,
         },
@@ -551,42 +552,37 @@ export const timing: TutorialTiming = {
           end: 43.68,
         },
         {
-          text: "hype",
+          text: "lit",
           start: 43.72,
           end: 43.92,
         },
         {
-          text: "button.",
+          text: "fighter",
           start: 43.96,
-          end: 44.28,
+          end: 44.52,
         },
         {
-          text: "It",
-          start: 44.72,
-          end: 44.8,
-        },
-        {
-          text: "doesn't",
+          text: "for",
           start: 44.84,
           end: 45.12,
         },
         {
-          text: "help.",
+          text: "Hype.",
           start: 45.16,
           end: 45.46,
         },
         {
-          text: "It",
+          text: "Earn",
           start: 45.9,
           end: 46.02,
         },
         {
-          text: "feels",
+          text: "25",
           start: 46.1,
           end: 46.34,
         },
         {
-          text: "amazing.",
+          text: "points.",
           start: 46.42,
           end: 47.06,
         },

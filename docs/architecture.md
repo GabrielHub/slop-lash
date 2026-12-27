@@ -166,7 +166,7 @@ from `useLobby` and the parts exported by `src/room/lobby.tsx`. `chrome(view)`
 hides the TV rail (with its countdown ring) or the phone bar for a view; mute
 and the ⋯ menu stay reachable from a corner button, and the host dock is
 unaffected. `HostExtras` adds game rows to the host section of the phone's ⋯
-sheet. SlopFight uses all three; its 3D stage is the one `next/dynamic` import
+sheet. SlopFight uses all three. Its 3D stage is the one `next/dynamic` import
 in its `GameUi`, so `/controller` never loads three.js.
 
 The recap page renders the same stage, read-only, for a finished game, through
@@ -189,12 +189,11 @@ its own palette, so one component renders in each game's colors.
 
 ### How-to-play videos
 
-Each game has a narrated how-to-play "video" that is drawn in code rather than
-encoded: a scene is a pure function of the playhead `t`, so every screen in a
-room shows the same frame. Each game's video is a different kind of piece with
-its own narrator: SlopLash is a live studio taping, MatchSlop is a voice note
-from the match's best friend, QuizSlop is a rehearsal round the phones play
-along with, and SlopFight is a fight-night promo.
+Each tutorial draws its scene from the playhead `t`, so every screen in a
+room shows the same frame. SlopLash, MatchSlop, QuizSlop and SlopFight have
+narration. SlopServe and SlopSpin teach gestures through captioned animations
+and sound effects. Their `timing.ts` files use `arcadeLesson` to time each
+caption and supply the same duration to the player and the room engine.
 
 - `src/tutorial/` is the engine. `timeline.ts` holds the script and timing
   types, cues (`cues.word("type", "send")` is when that word is said), easings
@@ -202,7 +201,7 @@ along with, and SlopFight is a fight-night promo.
   stamps, phones and wipes. `player.tsx` runs the playhead, captions, chapters,
   voice and sound cues. `registry.ts` loads a game's entry for the how-to-play
   page; a room reads it from `GameUi.tutorial`.
-- `src/games/<game>/tutorial/` holds each game's `entry.ts` (what the page and
+- For narrated games, `src/games/<game>/tutorial/` holds `entry.ts` (what the page and
   the room import), `script.ts` (the voice-over, one id per line), `timing.ts`
   (when every word is said) and `scene.tsx` (loaded only where it draws). Scenes
   key every beat off cues, never off typed-in seconds, so a re-recorded voice
@@ -276,11 +275,23 @@ stores the outcome, which clients receive only once the FIGHT phase starts. Each
 stage then replays the same sim from the fight's `startsAt`; no client reports a
 result. If the sim fails twice, the fight's seed picks the winner.
 
-SlopFight crowd taps update a small `slopFightHype` row. Only the live stage
-subscribes to those counters; results and early game endings snapshot them into the fight record.
-This keeps cosmetic taps from rewriting replay sheets and simulation results
-or invalidating every player's full room view. The stage reads drawing batches
-in pages, per fighter, without subscribing to fighter rows.
+SlopFight times up to three Hype chances to attacks in the simulation. Each
+player gets one attempt per chance. Convex checks the side and server time
+and pays 25 points per hit at the result. Attempts live on `slopFightHype`
+so they leave the replay and fighter sheets alone. Only the live stage
+subscribes to the counters, which are copied into the fight record on close.
+
+SlopServe turns a tap or a local motion event into a single aimed swing.
+The phone keeps its motion listener across rallies with `controllerSceneKey`.
+Convex checks the room, phase generation, receiving player and contact time.
+The screen animates the flight from the server clock. Sensor samples stay
+on the phone.
+
+SlopSpin keeps launch vectors private until the battle. Each screen replays
+the same fixed-step simulation from those vectors and the server-timed moves
+in `slopspin/play.events`. A dash invalidates the previous knockout prediction.
+The server resolves the battle and scores the round without writing per-frame
+positions or accepting scores from clients.
 
 SlopLash voting reactions and QuizSlop reveal reactions each have two small live
 queries. The stage's effects read everyone's reactions as anonymous emoji events

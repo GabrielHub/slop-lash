@@ -201,7 +201,7 @@ export type FightResult = Infer<typeof fightResultValidator>;
 
 export const awardValidator = v.object({
   playerId: v.id("players"),
-  reason: v.union(v.literal("WIN"), v.literal("FINISH"), v.literal("BET")),
+  reason: v.union(v.literal("WIN"), v.literal("FINISH"), v.literal("BET"), v.literal("HYPE")),
   points: v.number(),
 });
 
@@ -379,12 +379,21 @@ export const slopfightTables = {
     round: v.number(),
     step: v.number(),
     fightId: v.id("slopFightFights"),
-    /** Owners are fixed for this fight; checking a cheer never loads champion sheets. */
+    /** Owners are fixed for this fight. */
     owners: v.object({
       A: v.union(v.id("players"), v.null()),
       B: v.union(v.id("players"), v.null()),
     }),
     hype: sidesValidator,
+    /** Set when the simulation lands. At most three beats with four attempts each. */
+    beats: v.optional(v.array(v.object({
+      t: v.number(),
+      side: fightSideValidator,
+      attempts: v.array(v.object({
+        playerId: v.id("players"),
+        result: v.union(v.literal("EARLY"), v.literal("HIT"), v.literal("MISS")),
+      })),
+    }))),
   }).index("by_gameId_and_round_and_step", ["gameId", "round", "step"]),
 
   /** One bet per player per fight, changeable until the face-off closes. */

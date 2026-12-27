@@ -20,6 +20,7 @@ import { findGameByCode, insertPlayer, loadActivePlayers, loadPresence } from ".
 import { gameTypeValidator, matchSlopIdentityValidator, ttsModeValidator } from "./validators";
 import type { GameType } from "../src/games/core/types";
 import { GAME_META } from "../src/games/meta";
+import { TOTAL_ROUNDS as SPIN_ROUNDS } from "../src/games/slopspin/constants";
 import { FREE_PLAY_WRITER_MODEL_ID, getFreePlayAiPlayersError } from "../src/lib/free-play";
 import { getModelByModelId, selectUniqueModelsByProvider } from "../src/lib/models";
 
@@ -136,6 +137,9 @@ export const create = action({
     const secret = createCapabilitySecret();
     const capabilityHash = await hashCapabilitySecret(secret);
     const ttsMode = meta.supportsNarrator ? (args.ttsMode ?? "OFF") : "OFF";
+    // These games have fixed clocks and scoring, including on rematches.
+    const fixedRounds =
+      args.gameType === "SLOPSERVE" ? 1 : args.gameType === "SLOPSPIN" ? SPIN_ROUNDS : null;
     for (let attempt = 0; attempt < MAX_ROOM_CODE_ATTEMPTS; attempt += 1) {
       const roomCode = createRoomCode();
       const result:
@@ -148,8 +152,8 @@ export const create = action({
         capabilityHash,
         host,
         aiPlayers,
-        totalRounds: args.totalRounds ?? (args.gameType === "MATCHSLOP" ? 5 : 3),
-        timersDisabled: args.timersDisabled ?? false,
+        totalRounds: fixedRounds ?? args.totalRounds ?? (args.gameType === "MATCHSLOP" ? 5 : 3),
+        timersDisabled: fixedRounds === null && (args.timersDisabled ?? false),
         tutorial: args.tutorial ?? false,
         ttsMode,
         ttsVoice: ttsMode === "ON" ? args.ttsVoice?.trim() || "RANDOM" : "RANDOM",

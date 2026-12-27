@@ -10,9 +10,7 @@ import {
   enqueueClear,
   enqueueStroke,
   enqueueUndo,
-  healthAt,
   nextSeq,
-  takeHype,
   takeOp,
   MATERIAL_STARTERS,
   withStarter,
@@ -73,36 +71,6 @@ describe("stroke queue", () => {
     expect(applyLocal(strokes, { kind: "undo" })).toEqual([stroke(1)]);
     expect(applyLocal(strokes, { kind: "clear" })).toEqual([]);
     expect(applyLocal(strokes, { kind: "stroke", stroke: stroke(3) })).toHaveLength(3);
-  });
-});
-
-describe("healthAt", () => {
-  const timeline = [
-    [0, 100, 90],
-    [250, 100, 90],
-    [400, 80, 90],
-    [500, 80, 90],
-    [1_000, 80, 40],
-  ];
-
-  it("clamps before the first and after the last sample", () => {
-    expect(healthAt(timeline, -50)).toEqual({ A: 100, B: 90 });
-    expect(healthAt(timeline, 5_000)).toEqual({ A: 80, B: 40 });
-    expect(healthAt([], 10)).toBeNull();
-  });
-
-  it("interpolates between samples", () => {
-    expect(healthAt(timeline, 250)).toEqual({ A: 100, B: 90 });
-    expect(healthAt(timeline, 325)).toEqual({ A: 90, B: 90 });
-    expect(healthAt(timeline, 750)).toEqual({ A: 80, B: 65 });
-  });
-});
-
-describe("takeHype", () => {
-  it("sends at most 20 taps a call", () => {
-    expect(takeHype(7)).toEqual({ send: 7, rest: 0 });
-    expect(takeHype(33)).toEqual({ send: 20, rest: 13 });
-    expect(takeHype(0)).toEqual({ send: 0, rest: 0 });
   });
 });
 

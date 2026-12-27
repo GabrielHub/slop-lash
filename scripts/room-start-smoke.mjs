@@ -20,7 +20,9 @@ const results = [];
 mkdirSync(out, { recursive: true });
 
 try {
-  for (const game of (args.games ?? "SLOPFIGHT,SLOPLASH,MATCHSLOP,QUIZSLOP").split(",")) {
+  for (const game of (
+    args.games ?? "SLOPFIGHT,SLOPLASH,MATCHSLOP,QUIZSLOP,SLOPSERVE,SLOPSPIN"
+  ).split(",")) {
     console.log(`Checking ${game}`);
     const contexts = [];
     const errors = [];

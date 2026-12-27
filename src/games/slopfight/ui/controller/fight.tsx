@@ -9,9 +9,10 @@ import { press, SPRING } from "@/lib/animations";
 import { usePlayers, useRoom, useRoomAction } from "@/room/context";
 import { Avatar } from "@/room/avatar";
 import { Stamp, buzz } from "@/room/moment";
-import { getArena } from "../../arenas";
-import { bodyPlanLabel } from "../../sheet";
-import { betsWaiting, HYPE_FLUSH_MS, healthAt, takeHype } from "./logic";
+import { betsWaiting } from "./logic";
+import { healthAt } from "../../health";
+import { HYPE_POINTS, HYPE_READY_MS, HYPE_WINDOW_MS } from "../../hype";
+import { betPoints } from "../../scoring";
 import {
   Kicker,
   Screen,
@@ -103,21 +104,21 @@ function FighterButton({
       onClick={onPick}
       aria-pressed={picked}
       aria-label={`Bet on ${championName(champion)}`}
-      className={`relative flex min-h-[9.5rem] w-full cursor-pointer items-center gap-3 rounded-3xl border-[3px] p-3 text-left transition-colors ${
+      className={`relative flex min-h-[8rem] w-full cursor-pointer items-center gap-3 rounded-3xl border-[3px] p-3 text-left transition-colors ${
         picked ? "border-punch bg-punch/12" : "border-edge bg-surface"
       }`}
       {...press}
     >
       <span
-        className="grid size-28 shrink-0 place-items-center rounded-2xl"
+        className="grid size-24 shrink-0 place-items-center rounded-2xl"
         style={{ background: PLATE, boxShadow: `inset 0 -8px 0 0 var(${side === "A" ? "--teal" : "--gold"})` }}
       >
-        {champion && <ChampionSilhouette champion={champion} className="size-24" />}
+        {champion && <ChampionSilhouette champion={champion} className="size-20" />}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="font-display text-2xl font-bold leading-tight text-ink">{championName(champion)}</span>
+        <span className="font-display text-2xl font-bold leading-tight break-words text-ink">{championName(champion)}</span>
         <span className="text-sm font-semibold text-ink-dim">
-          {champion ? bodyPlanLabel(champion) : ""} · {mine ? "Yours" : ownerName(players, fighter)}
+          {mine ? "Your fighter" : ownerName(players, fighter)}
         </span>
         <span className="mt-1 flex min-h-[26px] items-center gap-2">
           <Bettors ids={bettors} />
@@ -165,8 +166,7 @@ export function FaceOffScreen() {
         <Kicker tone={fight.isFinal ? "gold" : "punch"}>{fightTitle(fight, roundFights)}</Kicker>
         <h2 className="font-display text-3xl font-bold text-ink">Who wins?</h2>
         <p className="text-base text-ink-dim">
-          {fight.isFinal ? "Double points. " : ""}
-          {mySide ? "Your champion is in this one. Back it, or hedge." : `${getArena(fight.arena).name}. Change your pick until the bell.`}
+          {picked ? "Change your pick until the bell" : `Pick the winner for +${betPoints(fight.isFinal)} points`}
         </p>
       </div>
       <ErrorBanner error={error} className="" />
@@ -188,19 +188,16 @@ export function FaceOffScreen() {
 // FIGHT
 // ---------------------------------------------------------------------------
 
-/** Sim time on the server's clock, every frame, from the fight's `startsAt`. */
+/** The phone only needs to notice stepped health changes and the Hype windows. */
 function useSimClock(startsAt: number | null) {
   const { clockOffsetMs } = useRoom();
   const [ms, setMs] = useState<number | null>(null);
   useEffect(() => {
     if (startsAt === null) return;
-    let frame = 0;
-    const tick = () => {
-      setMs(Date.now() + clockOffsetMs - startsAt);
-      frame = requestAnimationFrame(tick);
-    };
+    const tick = () => setMs(Date.now() + clockOffsetMs - startsAt);
     tick();
-    return () => cancelAnimationFrame(frame);
+    const timer = window.setInterval(tick, 40);
+    return () => window.clearInterval(timer);
   }, [startsAt, clockOffsetMs]);
   return ms;
 }
@@ -225,7 +222,7 @@ function HealthBar({
   useEffect(() => {
     const dropped = previous.current - health;
     previous.current = health;
-    // A chunk off the bar: a jolt you can feel. Interpolated slivers don't count.
+    // A chunk off the bar: a jolt you can feel.
     if (dropped >= max * 0.06 && scope.current) {
       void animate(scope.current, { x: [0, -7, 6, -3, 0] }, { duration: 0.3 });
       if (mine) ambientBuzz(25);
@@ -254,68 +251,118 @@ function HealthBar({
   );
 }
 
-function HypeButton() {
+type Cheer = "HIT" | "MISS" | "EARLY" | "LATE" | "PENDING" | "FAILED";
+const FEEDBACK: Record<Cheer, string> = {
+  HIT: `+${HYPE_POINTS} Hype!`,
+  MISS: "Other side!",
+  EARLY: "Too soon!",
+  LATE: "Just missed!",
+  PENDING: "…",
+  FAILED: "Tap lost",
+};
+
+/** Both thumbs stay put. A short buzz and a flash mark the attacking side. */
+function Hype({ fight, ms, a, b }: {
+  fight: FightView;
+  ms: number;
+  a: FighterView | null;
+  b: FighterView | null;
+}) {
   const { run } = useRoom();
   const play = useSfx();
-  const banked = useRef(0);
-  const timer = useRef<number | null>(null);
-  const [taps, setTaps] = useState(0);
-  useEffect(
-    () => () => {
-      if (timer.current !== null) window.clearTimeout(timer.current);
-    },
-    [],
-  );
-  const flush = () => {
-    timer.current = null;
-    const { send, rest } = takeHype(banked.current);
-    banked.current = rest;
-    if (send > 0) run(api.slopfight.play.hype, { count: send }).catch(() => {});
-    if (rest > 0) timer.current = window.setTimeout(flush, HYPE_FLUSH_MS);
+  const [reply, setReply] = useState<{ beat: number; result: Cheer } | null>(null);
+  const beat = fight.hypeBeats.findIndex(({ t }) => ms >= t - HYPE_READY_MS && ms < t + HYPE_WINDOW_MS + 700);
+  const cue = fight.hypeBeats[beat];
+  const delta = cue ? ms - cue.t : 0;
+  const answered = reply?.beat === beat ? reply.result : null;
+  const ready = cue && delta < 0 && !answered;
+  const lit = cue && delta >= 0 && delta < HYPE_WINDOW_MS && !answered ? cue.side : null;
+  const feedback = answered ?? (cue && delta >= HYPE_WINDOW_MS ? "LATE" : null);
+  const last = fight.hypeBeats.at(-1);
+  const done = !last || (!cue && last.t + HYPE_WINDOW_MS <= ms);
+  useEffect(() => {
+    if (!lit) return;
+    ambientBuzz(40);
+    play("hype", 0.65);
+  }, [lit, play]);
+
+  const tap = async (side: Side) => {
+    if (!cue || (!ready && !lit)) return;
+    buzz(10);
+    setReply({ beat, result: "PENDING" });
+    try {
+      const result = await run(api.slopfight.play.hype, { fightId: fight.id, beat, side });
+      setReply((current) => current?.beat === beat ? { beat, result: result ?? "LATE" } : current);
+      if (result === "HIT") {
+        play("confirm");
+        ambientBuzz([15, 40, 15]);
+      }
+    } catch {
+      setReply((current) => current?.beat === beat ? { beat, result: "FAILED" } : current);
+    }
   };
-  const tap = () => {
-    banked.current += 1;
-    setTaps((count) => count + 1);
-    play("hype");
-    buzz(8);
-    if (timer.current === null) timer.current = window.setTimeout(flush, HYPE_FLUSH_MS);
-  };
+
+  if (done) {
+    return <p className="my-auto text-center font-display text-2xl font-bold text-ink">Eyes on the fight!</p>;
+  }
+  const title = feedback ? FEEDBACK[feedback] : lit ? "Hype!" : ready ? "Get ready…" : "Tap the lit fighter";
   return (
-    <div className="relative flex flex-col items-center gap-2">
-      <motion.button
-        type="button"
-        onPointerDown={(event) => {
-          // Pointer down, not click: mashing must never wait for a release.
-          event.preventDefault();
-          tap();
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            tap();
-          }
-        }}
-        className="relative grid size-52 cursor-pointer touch-manipulation select-none place-items-center rounded-full bg-punch font-display text-5xl font-black uppercase tracking-wide text-accent-ink shadow-[0_10px_0_0_color-mix(in_srgb,var(--punch)_55%,black)]"
-        whileTap={{ scale: 0.92, y: 6 }}
-        transition={SPRING.press}
-      >
-        Hype!
-        <AnimatePresence>
-          {taps > 0 && (
-            <motion.span
-              key={taps}
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-2 right-4 font-display text-2xl font-black text-punch"
-              initial={{ y: 0, opacity: 1, scale: 0.8 }}
-              animate={{ y: -50, opacity: 0, scale: 1.2 }}
-              transition={{ duration: 0.6 }}
+    <div className="flex flex-1 flex-col justify-center gap-5 pb-5">
+      <div className="text-center">
+        <Kicker tone={lit === "B" ? "gold" : lit ? "teal" : "punch"}>
+          <span className="block truncate">{lit ? championName((lit === "A" ? a : b)?.champion) : `Hype · +${HYPE_POINTS} per hit`}</span>
+        </Kicker>
+        <p
+          aria-live="polite"
+          className={`mt-1 font-display text-3xl font-black leading-tight ${answered === "HIT" ? "text-win" : "text-ink"}`}
+        >
+          {title}
+        </p>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        {(["A", "B"] as const).map((side) => {
+          const champion = (side === "A" ? a : b)?.champion;
+          const active = lit === side;
+          const tone = side === "A" ? "var(--teal)" : "var(--gold)";
+          return (
+            <motion.button
+              key={side}
+              type="button"
+              aria-label={`Hype ${championName(champion)}${active ? " now" : ""}`}
+              aria-disabled={!lit && !ready}
+              onPointerDown={(event) => {
+                if (event.button === 0 && event.isPrimary) void tap(side);
+              }}
+              onClick={(event) => {
+                if (event.detail === 0) void tap(side);
+              }}
+              className="relative flex h-[clamp(10rem,30svh,16rem)] touch-manipulation select-none flex-col items-center justify-center gap-2 overflow-hidden rounded-3xl border-[3px] font-display font-black"
+              style={{
+                borderColor: tone,
+                background: active ? tone : "var(--surface)",
+                boxShadow: active ? `0 0 32px color-mix(in srgb, ${tone} 60%, transparent)` : `0 6px 0 ${tone}`,
+                color: active ? "var(--accent-ink)" : tone,
+              }}
+              animate={{ scale: active ? 1.045 : lit ? 0.93 : 1 }}
+              transition={SPRING.press}
             >
-              +1
-            </motion.span>
-          )}
-        </AnimatePresence>
-      </motion.button>
-      <p className="text-sm font-semibold text-ink-dim">Mash it. The crowd gets louder.</p>
+              {champion && (
+                <span className="grid size-[clamp(5rem,14svh,8rem)] place-items-center rounded-full" style={{ background: PLATE }}>
+                  <ChampionSilhouette champion={champion} className="size-[88%]" />
+                </span>
+              )}
+              <span className="line-clamp-2 w-full px-2 text-lg leading-tight break-words max-[350px]:text-base">{active ? "TAP!" : championName(champion)}</span>
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-2 origin-left bg-accent-ink"
+                  style={{ transform: `scaleX(${1 - delta / HYPE_WINDOW_MS})` }}
+                />
+              )}
+            </motion.button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -346,7 +393,6 @@ export function FightScreen() {
   const outcome = fight.outcome;
   const nameA = championName(a?.champion);
   const nameB = championName(b?.champion);
-  const mine = mySide === "A" ? a : mySide === "B" ? b : null;
 
   if (!outcome || fight.decidedBySeed) {
     return (
@@ -360,9 +406,10 @@ export function FightScreen() {
   }
 
   const now = simMs ?? 0;
-  const health = healthAt(outcome.healthTimeline, now) ?? outcome.maxHealth;
-  const over = now >= outcome.endMs;
-  const before = now < 0;
+  const health = healthAt(outcome.healthTimeline, now, outcome.maxHealth);
+  // Give a knockout the full reaction window before showing the verdict.
+  const lastHit = fight.hypeBeats.at(-1);
+  const over = now >= Math.max(outcome.endMs, lastHit ? lastHit.t + HYPE_WINDOW_MS : 0);
   const winner = outcome.winner === "A" ? nameA : nameB;
 
   return (
@@ -371,37 +418,16 @@ export function FightScreen() {
         <HealthBar name={nameA} health={health.A} max={outcome.maxHealth.A} side="A" mine={mySide === "A"} />
         <HealthBar name={nameB} health={health.B} max={outcome.maxHealth.B} side="B" mine={mySide === "B"} />
       </div>
-      <div
-        className={`flex min-h-[15rem] flex-1 flex-col items-center gap-3 pb-6 ${before || over || mine ? "justify-center" : "justify-end"}`}
-      >
-        <AnimatePresence mode="wait" initial={false}>
-          {before ? (
-            <motion.p key="ready" className="font-display text-4xl font-black uppercase text-ink" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 1.4, opacity: 0 }}>
-              Get ready
-            </motion.p>
-          ) : over ? (
-            <motion.div key="over" className="flex flex-col items-center gap-3 text-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-              <Stamp tone={outcome.method === "DECISION" ? "gold" : "punch"} size="xl">
-                {METHOD_LABEL[outcome.method]}
-              </Stamp>
-              <p className="font-display text-2xl font-bold text-ink">{winner} wins</p>
-            </motion.div>
-          ) : mine ? (
-            <motion.p
-              key="cheer"
-              className="text-center font-display text-4xl font-black leading-tight text-punch"
-              animate={{ scale: [1, 1.06, 1] }}
-              transition={{ duration: 0.9, repeat: Infinity, ease: "easeInOut" }}
-            >
-              Come on, {championName(mine.champion)}!
-            </motion.p>
-          ) : (
-            <motion.div key="hype" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
-              <HypeButton />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+      {over ? (
+        <motion.div className="my-auto flex flex-col items-center gap-3 text-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          <Stamp tone={outcome.method === "DECISION" ? "gold" : "punch"} size="xl">
+            {METHOD_LABEL[outcome.method]}
+          </Stamp>
+          <p className="font-display text-2xl font-bold text-ink">{winner} wins</p>
+        </motion.div>
+      ) : (
+        <Hype key={fight.id} fight={fight} ms={now} a={a} b={b} />
+      )}
     </Screen>
   );
 }
@@ -410,7 +436,7 @@ export function FightScreen() {
 // RESULT
 // ---------------------------------------------------------------------------
 
-const AWARD_LABEL = { WIN: "Your champion won", FINISH: "Finish bonus", BET: "Called it" } as const;
+const AWARD_LABEL = { WIN: "Your champion won", FINISH: "Finish bonus", BET: "Called it", HYPE: "Hype" } as const;
 
 export function ResultScreen() {
   const state = useFight();
@@ -435,7 +461,6 @@ export function ResultScreen() {
   const outcome = fight.outcome;
   if (!outcome) return <NoFight />;
   const winner = outcome.winner === "A" ? a : b;
-  const loser = outcome.winner === "A" ? b : a;
   const score = players.find((player) => player.id === meId)?.score ?? 0;
   const lost = mySide !== null && !won;
   const bet = fight.mine;
@@ -444,23 +469,14 @@ export function ResultScreen() {
       <div className="flex flex-col items-center gap-3 text-center">
         <Kicker tone={fight.isFinal ? "gold" : "punch"}>{won ? "You won the fight" : lost ? "Your champion lost" : "Result"}</Kicker>
         {winner?.champion && (
-          <span className="grid size-36 place-items-center rounded-full" style={{ background: PLATE }}>
-            <ChampionSilhouette champion={winner.champion} className="size-28" />
+          <span className="grid size-28 place-items-center rounded-full" style={{ background: PLATE }}>
+            <ChampionSilhouette champion={winner.champion} className="size-24" />
           </span>
         )}
         <h2 className="font-display text-3xl font-bold leading-tight text-ink">{championName(winner?.champion)} wins</h2>
         <Stamp tone={fight.decidedBySeed ? "gold" : outcome.method === "DECISION" ? "teal" : "punch"} size="lg">
           {fight.decidedBySeed ? "Coin flip" : METHOD_LABEL[outcome.method]}
         </Stamp>
-        <p className="text-base text-ink-dim">
-          {fight.decidedBySeed
-            ? "The judges flipped a coin."
-            : outcome.method === "RINGOUT"
-              ? `${championName(loser?.champion)} left the arena.`
-              : outcome.method === "KO"
-                ? `${championName(loser?.champion)} is down for good.`
-                : "On health, after the bell."}
-        </p>
       </div>
       <div className="rounded-3xl border-2 border-edge bg-surface p-4">
         {awards.length > 0 ? (

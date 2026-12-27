@@ -13,6 +13,7 @@ import { api } from "../../../../../convex/_generated/api";
 import { canSubscribe, useOptionalRoom, type RoomContextValue } from "@/room/context";
 import type { MatchupNote, Side } from "../../modifiers";
 import type { Champion } from "../../sheet";
+import type { Award } from "../../scoring";
 import type { ArenaId } from "../../arenas";
 import type { StoredOutcomeLike } from "./playback";
 
@@ -48,7 +49,7 @@ export interface FightRow {
   startsAt: number | null;
   outcome: StoredOutcomeLike | null;
   decidedBySeed: boolean;
-  awards: ReadonlyArray<{ playerId: string; reason: "WIN" | "FINISH" | "BET"; points: number }> | null;
+  awards: readonly Award[] | null;
   sheets: { A: Champion; B: Champion } | null;
   recapLine: string | null;
 }

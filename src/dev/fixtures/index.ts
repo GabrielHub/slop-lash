@@ -5,6 +5,8 @@ import { quizslopFixtures } from "./quizslop";
 import { rematchFixtures } from "./rematch";
 import { slopfightFixtures } from "./slopfight";
 import { sloplashFixtures } from "./sloplash";
+import { slopserveFixtures } from "./slopserve";
+import { slopspinFixtures } from "./slopspin";
 
 export type { Fixture } from "./base";
 
@@ -13,6 +15,8 @@ export const FIXTURES: Record<GameType, Fixture[]> = {
   MATCHSLOP: [...matchslopFixtures, ...rematchFixtures("matchslop", matchslopFixtures)],
   QUIZSLOP: [...quizslopFixtures, ...rematchFixtures("quizslop", quizslopFixtures)],
   SLOPFIGHT: slopfightFixtures,
+  SLOPSERVE: slopserveFixtures,
+  SLOPSPIN: slopspinFixtures,
 };
 
 export function findFixture(id: string): Fixture | undefined {

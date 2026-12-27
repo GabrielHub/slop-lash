@@ -294,7 +294,7 @@ function DebugReadout({ services, stats }: { services: StageServices; stats: Fra
   return (
     <div
       data-stage-debug
-      className="pointer-events-none absolute top-[0.5rem] left-[0.5rem] z-10 rounded bg-black/55 px-[0.5rem] py-[0.25rem] font-mono text-[0.75rem] text-white"
+      className="pointer-events-none absolute top-[0.5rem] left-[0.5rem] z-10 rounded bg-canvas/90 px-[0.5rem] py-[0.25rem] font-mono text-[0.75rem] text-ink"
     >
       {text}
     </div>

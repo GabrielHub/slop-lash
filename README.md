@@ -12,16 +12,27 @@ room code.
 | SlopLash  | 3-8     | Out-funny the AI. Everyone answers comedy prompts; the room votes.     |
 | MatchSlop | 2-8     | Charm an AI date, together.                                            |
 | QuizSlop  | 2-8     | Trivia where you bet on friends. Questions come from a static catalog. |
-| SlopFight | 2-4     | Doodle a fighter. Watch it brawl on a shared 3D stage.                 |
+| SlopFight | 2-4     | Draw a fighter, back a winner and tap along with the big hits.         |
+| SlopServe | 2-4     | Time your swing and build Heat for a smash. First team to five wins.   |
+| SlopSpin  | 2-4     | Launch a spinning top and dash into rivals over five rounds.           |
 
 Player limits come from each game's constants in `src/games/`. AI players are
 available in SlopLash and MatchSlop. In SlopFight, house champions fill the
 empty seats. The narrator (SlopLash and SlopFight) is optional and needs the
 host password.
 
-Game specs: [QuizSlop](docs/quizslop-game-mode.md),
-[SlopFight](docs/slopfight.md). Each game also has a narrated
-how-to-play video at `/how-to-play`.
+See the [QuizSlop](docs/quizslop-game-mode.md) and [SlopFight](docs/slopfight.md)
+specs. Each game has a skippable tutorial at `/how-to-play/<game>`.
+
+In **SlopServe**, enable motion in the lobby or during play on a supported
+phone over HTTPS. Hold the phone securely and use a small wrist flick when
+the rings meet. Tap the pad for the same shot without motion. Auto aim
+alternates lanes. Tap a lane once to lock it or again to release it.
+
+In **SlopSpin**, swipe farther to launch with more spin. Swipe to dash or
+tap a target when the dash recharges. A rival's hit can knock you out over
+the red rim in the last five seconds. The last top spinning wins, or the
+highest remaining spin at the bell. Tied leaders share the round.
 
 ### Free Play
 

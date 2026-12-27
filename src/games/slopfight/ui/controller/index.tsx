@@ -70,9 +70,9 @@ export function SlopfightController() {
 /** The phone lobby's SlopFight extra: what tonight is about, in three beats. */
 export function SlopfightLobbyExtra() {
   const steps = [
-    ["Make", "Draw or describe a champion. The AI forges it on the TV."],
-    ["Bet", "Pick a winner every fight. Champions fight on their own."],
-    ["Upgrade", "Add one thing between rounds. Win the trophy."],
+    ["Make", "Draw or describe a champion."],
+    ["Bet", "Pick the winner. Tap the lit fighter for bonus points."],
+    ["Upgrade", "Add one thing between rounds."],
   ] as const;
   return (
     <ol className="flex flex-col gap-2">

@@ -10,4 +10,6 @@ export const PREVIEWS: Record<GameType, PreviewLoader> = {
   MATCHSLOP: () => import("@/games/matchslop/preview/spot").then((module) => module.spot),
   QUIZSLOP: () => import("@/games/quizslop/preview/spot").then((module) => module.spot),
   SLOPFIGHT: () => import("@/games/slopfight/preview/spot").then((module) => module.spot),
+  SLOPSERVE: () => import("@/games/slopserve/tutorial/scene").then((module) => module.spot),
+  SLOPSPIN: () => import("@/games/slopspin/tutorial/scene").then((module) => module.spot),
 };

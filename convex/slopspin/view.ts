@@ -1,0 +1,26 @@
+import type { Doc, Id } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
+import type { Input } from "../../src/games/slopspin/battle";
+import { roundRow } from "./mode";
+
+export async function slopspinView(
+  ctx: QueryCtx,
+  game: Doc<"games">,
+  viewerId: Id<"players"> | null,
+) {
+  const round = game.status === "LOBBY" ? null : await roundRow(ctx, game._id);
+  return {
+    kind: "SLOPSPIN" as const,
+    seats: round?.seats ?? [],
+    ready: round?.launches.map(Boolean) ?? [],
+    // Each aim stays private until everyone has locked in.
+    launches:
+      round?.launches.map((launch, i) =>
+        game.phase === "LAUNCH" && round.seats[i] !== viewerId ? null : launch,
+      ) ?? [],
+    spin: round?.spin ?? [],
+    winners: round?.winners ?? [],
+    // The live feed has its own subscription. Fixtures carry the inputs here.
+    events: [] as Input[],
+  };
+}

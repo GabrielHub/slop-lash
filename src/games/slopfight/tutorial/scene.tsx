@@ -161,9 +161,9 @@ function sounds(cues: Cues) {
     cue(word("bet", "fight", 1) + 0.08, "slam", 0.8),
     cue(word("bet", "fight", 1) + 0.42, "strikeThwack"),
     cue(word("bet", "fight", 1) + 0.95, "trickBonk"),
-    cue(word("bet", "smash") + 0.08, "hype"),
-    cue(word("bet", "button") + 0.1, "hype", 0.7),
-    cue(word("bet", "amazing"), "crowdCheer", 0.7),
+    cue(word("bet", "fight", 1) + 1.55, "hype"),
+    cue(word("bet", "for") - 0.12, "confirm"),
+    cue(word("bet", "points"), "crowdCheer", 0.7),
     cue(word("finish", "out") + 0.02, "koSting"),
     cue(word("finish", "out") + 0.02, "healthCrunch", 0.8),
     // The ring out.

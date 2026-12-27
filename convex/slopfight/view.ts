@@ -2,6 +2,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { resolveModifiers } from "../../src/games/slopfight/modifiers";
 import { PARTS_MAX } from "../../src/games/slopfight/constants";
+import { hypeBeats } from "../../src/games/slopfight/hype";
 import type { Champion } from "../../src/games/slopfight/sheet";
 import type { BodyPlan } from "../../src/games/slopfight/vocab";
 import { podium, seedOrder } from "../../src/games/slopfight/tournament";
@@ -227,6 +228,8 @@ function fightView(
     walkOn: phone ? null : (fight.walkOn ?? null),
     /** Final snapshot; live crowd pulses come from stage.hype without invalidating this view. */
     hype: fight.hype,
+    /** Only the three phone cues travel to a player, never a live counter. */
+    hypeBeats: viewerId && current && game.phase === "FIGHT" ? hypeBeats(replay?.events ?? []) : [],
     /** Bets are public: who backed which side (avatars fly to their pick). */
     bets: {
       A: bets.filter((bet) => bet.side === "A").map((bet) => bet.playerId),

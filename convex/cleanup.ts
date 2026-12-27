@@ -50,6 +50,9 @@ const GAME_TABLES = [
   ["slopFightReplays", "by_gameId_and_fightId"],
   ["slopFightHype", "by_gameId_and_round_and_step"],
   ["slopFightBets", "by_gameId"],
+  ["slopServeMatches", "by_gameId"],
+  ["slopSpinRounds", "by_gameId"],
+  ["slopSpinInputs", "by_gameId"],
 ] as const satisfies readonly (readonly [TableNames, string])[];
 
 export const sweep = internalMutation({

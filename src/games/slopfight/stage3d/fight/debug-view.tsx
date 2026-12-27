@@ -314,7 +314,7 @@ export default function FightDebugView() {
         {hud.events.map((event, index) => (
           <div key={`${event.t}-${index}`}>{describe(event)}</div>
         ))}
-        {error && <div className="text-red-400">{error}</div>}
+        {error && <div className="text-fail">{error}</div>}
       </div>
     </div>
   );

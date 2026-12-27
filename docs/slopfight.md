@@ -19,21 +19,21 @@ toon-shaded 3D creature, names it and gives it moves. Then the champions fight
 on their own, ragdolls flying, while the room bets and screams. Three arenas,
 one trophy.
 
-**The player's only lever is creation.** There is no move picking and no
-mid-fight input. You design a fighter for the arenas you were told about, watch
-it fight, and add one thing to it between rounds.
+**Fighters choose their own moves.** You design for the announced arenas and
+can add one thing between rounds. Everyone can bet on a winner and earn Hype
+points for spotting attacks, even when their own champion sits out.
 
 - **Players:** 2-4 humans. The house adds champions so there are always four.
 - **Screens:** the TV (the Stage) is one full-bleed 3D canvas holding the
   arena, the champions and all stage UI. Phones (the Controller) are React: they
-  draw, type, bet and show live health bars.
+  draw, type, bet, show live health and light up for Hype.
 - **Length:** about 15 minutes.
 
 ## 2. A full game, as the room sees it
 
 1. **Lobby.** An empty arena and a murmuring crowd. The room code, the QR code,
    the players and START are part of the scene.
-2. **Build (90 s).** The TV announces tonight's three arenas. Phones choose
+2. **Build (75 s).** The TV announces tonight's three arenas. Phones choose
    **Draw it** or **Describe it**. Drawings appear stroke by stroke on easels in
    the scene; describers' easels show a typing shimmer.
 3. **Forge, overlapping Build.** A submit starts that champion's forge while
@@ -42,23 +42,22 @@ it fight, and add one thing to it between rounds.
    then floats beside the creature and dissolves into it. If a forge is still
    running or its reveal is still playing when Build ends, the Foundry phase
    waits for it.
-4. **Roster (10 s).** All four walk, hop, slither or fly to their marks
-   together. A card shows each one's body plan, moves, traits and stats.
-5. **Face-off (12 s).** The names slam in while both champions walk to their
-   marks. The hazard card and the Matchup Notes take the middle of the frame one
-   at a time, then hang between the fighters. Everyone bets with one tap. The
-   fight starts early, but never before 11 s, once every connected player has
-   bet and the simulation is ready.
+4. **Roster (7 s).** All four walk, hop, slither or fly to their marks
+   together. Each card shows a name, an owner and one signature move.
+5. **Face-off (11 s).** Both champions walk to their marks. A hazard and up
+   to one matchup note per fighter appear in turn. All accepted effects apply.
+   Everyone bets with one tap. Once every connected player has bet and the
+   simulation is ready, the fight can start as early as 8 s in.
 6. **Fight (up to 30 s, plus sudden death).** Health bars run along the top of
    the frame, A in teal on the left and B in gold on the right, and are mirrored
-   on phones. Players who don't own a fighter in the fight can mash **Hype**,
-   which only affects the crowd.
+   on phones. When a fighter lands a hit, their Hype pad can light up.
+   Anyone can tap the lit pad to score and make the crowd cheer.
 7. **Result (8 s).** An instant replay of the decisive moment, the winner's
    pose, then the payouts.
-8. **Standings (8 s)** after each qualifier round.
-9. **Upgrade (30 s, before rounds 2 and 3).** "Add one thing", as text or as
-   strokes over the existing drawing. The old champion stands beside the pedestal
-   while the new one forges.
+8. **Standings (6 s)** after each qualifier round.
+9. **Upgrade (25 s, before rounds 2 and 3).** Keep your champion as is, add
+   one thing in words or draw over the existing sketch. The old champion
+   stands beside the pedestal while a new one forges.
 10. **Final.** The last arena: third place, then the Final for double points,
     then the podium and the recap.
 
@@ -166,10 +165,12 @@ No two champions meet twice before round 3.
 | Win a fight (owner)           | 200, 400 in the Final |
 | Win by KO or ring-out (owner) | +100                  |
 | Correct bet                   | 100, 200 in the Final |
-| Hype                          | 0                     |
+| Hype (per lit pad hit)        | +25, up to 75 a fight |
 
 House champions score nothing. Owners may bet on either side of their own
-fight. Bets are public and can change until the face-off closes.
+fight. Bets are public and can change until the face-off closes. Hype pays
+even if you lose your bet. It changes only your score and the crowd reaction.
+Its value stays the same in the Final.
 
 ### House champions
 
@@ -364,8 +365,16 @@ A Convex Node action (`convex/slopfight/fightSim.ts`) runs the fight once both
 sheets and the notes are final, and stores the outcome, event log and health
 timeline. Every stage then replays the same simulation from the same seed, in
 step with the server's start time, and checks its hash against the stored one. On
-a mismatch the stage follows the stored health and result. Phones only play the
-health timeline, and nobody receives the outcome before the fight starts.
+a mismatch the stage follows the stored health and result. Phones follow the same health
+timeline and receive a short list of Hype cues during the fight. Nobody
+receives the outcome before the fight starts.
+
+**Hype.** `hypeBeats` picks up to three damaging hits or throws spaced across
+the fight. A 900 ms warning precedes the attacker's one-second
+flash. Each player gets one try per cue. Tapping during the warning or picking
+the wrong side spends it. The server judges arrival times against the stored
+fight start with 250 ms of network grace, and records successful reactions
+in `slopFightHype`. Scoring folds these into one award per player at settlement.
 
 **Determinism is a hard requirement.** The sim uses a fixed 60 Hz step, a pinned
 deterministic Rapier build, the seeded generator in `sim/prng.ts` and the maths
@@ -436,11 +445,12 @@ shell's stage rail and phone bar are hidden.
 
 **Phone, one thing per screen:**
 
-- **Build and Upgrade:** Draw it or Describe it, then one submit.
-- **Forging:** progress, then the champion card, which stays reachable all game.
+- **Build and Upgrade:** Draw it or Describe it, then one submit. Upgrade also
+  lets a player keep their current champion.
+- **Forging:** progress, then a short introduction. The full sheet stays
+  available under My champion.
 - **Face-off:** two fighters. One tap bets.
-- **Fight:** two live health bars, and Hype for players who don't own a fighter
-  in it.
+- **Fight:** two live health bars and two Hype pads for everyone.
 - **Result and Standings:** what the fight paid, and the scores.
 - **Host:** the shared menu, plus a retry when the Foundry is parked.
 

@@ -290,7 +290,7 @@ function Readout({ stats, mode, label }: { stats: LabStats; mode: Mode; label: s
   return (
     <pre
       ref={el}
-      className="pointer-events-none absolute left-3 top-3 z-10 rounded-lg bg-black/55 px-3 py-2 font-mono text-[12px] leading-4 text-white"
+      className="pointer-events-none absolute left-3 top-3 z-10 rounded-lg bg-canvas/90 px-3 py-2 font-mono text-[12px] leading-4 text-ink"
     />
   );
 }

@@ -15,7 +15,7 @@ export const slopfightUi: GameUi = {
   name: GAME_META.SLOPFIGHT.name,
   theme: GAME_META.SLOPFIGHT.theme,
   tagline: GAME_META.SLOPFIGHT.tagline,
-  howTo: ["Draw or describe a champion", "Bet on every fight", "Add one thing, win it all"],
+  howTo: ["Draw or describe a champion", "Bet on every fight", "Tap the lit fighter for points"],
   tutorial,
   ambient: "confetti",
   Stage: SlopfightStage,

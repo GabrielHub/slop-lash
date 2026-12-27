@@ -1,0 +1,56 @@
+/* Court and arena accents follow the selected light or dark shell. */
+[data-game="slopserve"] {
+  --bg: #f3faf5;
+  --surface: #ffffff;
+  --raised: #e3f2ef;
+  --ink: #0c2634;
+  --ink-dim: #425f68;
+  --punch: #cb3721;
+  --punch-hover: #ad2113;
+  --teal: #007570;
+  --teal-ink: var(--teal);
+  --edge: #c1dcd8;
+  --edge-strong: #86aaa9;
+}
+
+[data-game="slopspin"] {
+  --bg: #f4f5ff;
+  --surface: #ffffff;
+  --raised: #e8e9ff;
+  --ink: #151634;
+  --ink-dim: #53577a;
+  --punch: #6334cf;
+  --punch-hover: #5125bb;
+  --teal: #006b83;
+  --teal-ink: var(--teal);
+  --edge: #c9ccea;
+  --edge-strong: #9999bd;
+}
+
+[data-theme="dark"][data-game="slopserve"],
+[data-theme="dark"] [data-game="slopserve"] {
+  --bg: #071b26;
+  --surface: #102b37;
+  --raised: #193d49;
+  --ink: #f3fff8;
+  --ink-dim: #b4cfce;
+  --punch: #d6ff58;
+  --punch-hover: #e6ff92;
+  --teal: #5decdc;
+  --edge: #274552;
+  --edge-strong: #53727e;
+}
+
+[data-theme="dark"][data-game="slopspin"],
+[data-theme="dark"] [data-game="slopspin"] {
+  --bg: #090f29;
+  --surface: #151d40;
+  --raised: #252e55;
+  --ink: #f4f3ff;
+  --ink-dim: #b6bfdf;
+  --punch: #68eaff;
+  --punch-hover: #a5f6ff;
+  --teal: #af9aff;
+  --edge: #333e69;
+  --edge-strong: #5f6892;
+}

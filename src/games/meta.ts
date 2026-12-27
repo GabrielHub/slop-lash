@@ -15,6 +15,8 @@ import {
   MAX_PLAYERS as SLOPFIGHT_MAX_PLAYERS,
   MIN_PLAYERS as SLOPFIGHT_MIN_PLAYERS,
 } from "./slopfight/constants";
+import * as serve from "./slopserve/constants";
+import * as spin from "./slopspin/constants";
 
 /**
  * Each game's static facts, shared by its `GameUi` and the host setup page.
@@ -25,7 +27,7 @@ export interface GameMeta {
   /** A pitch of six words or fewer, e.g. "Out-funny the AI." Shown in the lobby and on the host page. */
   tagline: string;
   /** The `data-game` value whose CSS variables (palette) apply to the game. */
-  theme: "sloplash" | "matchslop" | "quizslop" | "slopfight";
+  theme: Lowercase<GameType>;
   /** The game's own action colour, read inside its `data-game` scope. */
   accent: string;
   supportsNarrator: boolean;
@@ -76,7 +78,7 @@ export const GAME_META = {
   },
   SLOPFIGHT: {
     name: "SlopFight",
-    tagline: "Doodle a fighter. Watch it brawl.",
+    tagline: "Draw a fighter. Bet. Make noise.",
     theme: "slopfight",
     accent: "var(--punch)",
     supportsNarrator: true,
@@ -85,5 +87,27 @@ export const GAME_META = {
     timerToggle: { label: "Timers", onWhenDisabled: false },
     minPlayers: SLOPFIGHT_MIN_PLAYERS,
     maxPlayers: SLOPFIGHT_MAX_PLAYERS,
+  },
+  SLOPSERVE: {
+    name: "SlopServe",
+    tagline: "Swing your phone. Smash the rally.",
+    theme: "slopserve",
+    accent: "var(--punch)",
+    supportsNarrator: false,
+    supportsAiPlayers: false,
+    timerToggle: null,
+    minPlayers: serve.MIN_PLAYERS,
+    maxPlayers: serve.MAX_PLAYERS,
+  },
+  SLOPSPIN: {
+    name: "SlopSpin",
+    tagline: "Launch your top. Rule the ring.",
+    theme: "slopspin",
+    accent: "var(--punch)",
+    supportsNarrator: false,
+    supportsAiPlayers: false,
+    timerToggle: null,
+    minPlayers: spin.MIN_PLAYERS,
+    maxPlayers: spin.MAX_PLAYERS,
   },
 } satisfies Record<GameType, GameMeta>;

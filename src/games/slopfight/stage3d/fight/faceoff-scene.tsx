@@ -6,8 +6,7 @@
 // roster marks to their face-off marks together while The Voice reads each
 // walk-on line (the Final and third place get their call first), the shot
 // alternating sides; the arena's hazard card and the matchup notes take the
-// spotlight one at a time, big, then land on a wall between the fighters
-// ("the Voice is thinking..." while the matchup call runs); each side's ring
+// spotlight one at a time, then leave the frame. Each side’s ring
 // sits on the floor in its phone colour, and every bet arrives as the
 // bettor's avatar tossed from the crowd onto the fighter they backed, with
 // the count per side. The fighters end on the sim's spawns, so FIGHT starts
@@ -25,11 +24,11 @@ import { Creature, createDriver, type CreatureDriver } from "../creature/creatur
 import type { ShotRequest } from "../director/director";
 import type { PhaseSceneProps } from "../scenes/phase-scene";
 import { useStage } from "../services";
-import { Card, faceZ } from "../ui3d/card";
+import { Card } from "../ui3d/card";
 import { clamp01, easeInOutCubic, easeOutCubic } from "../ui3d/motion";
 import { placeOnScreen, screenDepth } from "../ui3d/screen";
 import { Chip } from "../ui3d/chips";
-import { SIDE_COLORS, UI_COLORS, uiToon } from "../ui3d/materials";
+import { SIDE_COLORS, UI_COLORS } from "../ui3d/materials";
 import { stageSfx } from "../ui3d/sound";
 import { AvatarToken, FaceCamera } from "../ui3d/tokens";
 import { playerName, sheetsOf, useFightFeed, type FightFeed, type FightRow } from "./feed";
@@ -39,7 +38,6 @@ import { FightMarquee, rosterMarkOf, spawnOf, useBaseShot } from "./parts";
 import {
   cardBodySize,
   cardGap,
-  cardGrid,
   chainFaceOffLines,
   FACE_OFF_PLAN,
   faceOffLines,
@@ -54,7 +52,6 @@ import {
   SPOTLIGHT_OUT_S,
   spotlightPlan,
   walkAt,
-  type CardGap,
   type FaceOffPlan,
   type GapKind,
   type ScreenSpan,
@@ -70,7 +67,6 @@ const tmpV = new Vector3();
 // Timing
 // ---------------------------------------------------------------------------
 
-/** One fighter's size from its sim proxy: standing height and a horizontal half width for screen layout. */
 /** A champion's body box in its own frame (x to its side, z forward), from its physics proxy, a little padded. */
 function sizeOf(champion: Champion): FighterSize {
   const def = buildProxyDef(champion);
@@ -168,12 +164,7 @@ function FaceOff({ feed, fight, sheets, phaseStartedAt, nodes }: FaceOffProps) {
     };
   }, [drivers, heights]);
 
-  // Where the cards hang this frame (NotesWall lays them out per camera); the low shots focus there.
-  const cards = useMemo(() => new Vector3(0, 0.9, 0), []);
-  const cardsFocus = useMemo(() => () => cards, [cards]);
-
-  const title = fight.isFinal ? "THE FINAL" : fight.isThirdPlace ? "THIRD PLACE" : "FACE-OFF";
-  useFaceOffDirection({ plan, elapsed, chest, cardsFocus });
+  useFaceOffDirection({ plan, elapsed, chest });
 
   // The Voice: as the slam lands, each walk-on line in turn (or the call
   // while the matchup is still out; late walk-ons follow whatever was said).
@@ -199,7 +190,6 @@ function FaceOff({ feed, fight, sheets, phaseStartedAt, nodes }: FaceOffProps) {
 
   return (
     <>
-      <FightMarquee nodes={nodes} text={title} />
       {SIDES.map((side) => (
         <WalkingFighter key={side} champion={sheets[side]} driver={drivers[side]} walk={walks[side]} elapsed={elapsed} seed={side === "A" ? 11 : 23} />
       ))}
@@ -209,7 +199,7 @@ function FaceOff({ feed, fight, sheets, phaseStartedAt, nodes }: FaceOffProps) {
       ))}
       {/* Own boundaries: cards and tokens arriving later (with new text) must not hide the walkers. */}
       <Suspense fallback={null}>
-        <NotesWall fight={fight} sheets={sheets} plan={plan} mountedAt={mountedAt} elapsed={elapsed} drivers={drivers} sizes={sizes} centre={cards} />
+        <MatchupSpotlight fight={fight} sheets={sheets} plan={plan} mountedAt={mountedAt} elapsed={elapsed} drivers={drivers} sizes={sizes} />
       </Suspense>
       {SIDES.map((side) => (
         <Suspense key={side} fallback={null}>
@@ -233,18 +223,15 @@ function useFaceOffDirection({
   plan,
   elapsed,
   chest,
-  cardsFocus,
 }: {
   plan: FaceOffPlan;
   elapsed: () => number;
   chest: Record<Side, () => Vector3>;
-  /** The hanging cards' centre: the low shots focus on them, so the notes read. */
-  cardsFocus: () => Vector3;
 }) {
   const services = useStage();
   const framing = useMemo(
-    () => (side: Side): ShotRequest => ({ side, targets: [chest.A, chest.B, cardsFocus], focus: 2 }),
-    [chest, cardsFocus],
+    () => (side: Side): ShotRequest => ({ side, targets: [chest.A, chest.B], focus: side === "A" ? 1 : 0 }),
+    [chest],
   );
   const opening = useMemo(() => framing("A"), [framing]);
   const supersede = useBaseShot("face_off_low", opening);
@@ -326,26 +313,6 @@ function dampAngle(from: number, to: number, lambda: number, dt: number): number
 // The hazard card and the matchup notes
 // ---------------------------------------------------------------------------
 
-declare global {
-  interface Window {
-    /** Dev builds: the matchup cards' last layout (screenshots and console pokes). */
-    __slopNotes?: { spans: Record<Side, ScreenSpan>; gap: CardGap; scale: number; perScale: number; comfy: number; readable: number };
-  }
-}
-
-/** Usable NDC heights for the cards: under the top letterbox (0.744) with room for their tilt and bob, above The Voice's caption. */
-const CARDS_NDC_TOP = 0.62;
-const CARDS_NDC_BOTTOM = -0.34;
-/**
- * The two-column grid's on-screen width (NDC, of 2): the narrowest that keeps
- * its body text readable on a TV (about 14 px at 1080p), and a comfortable
- * one. A smaller grid scales these by its width.
- */
-const CARDS_READABLE_NDC = 0.45;
-const CARDS_COMFY_NDC = 0.7;
-const CARDS_MAX_SCALE = 1.05;
-const FULL_GRID_WIDTH = cardGrid(2).width;
-
 interface FighterSize {
   height: number;
   /** The body's [minX, maxX, minZ, maxZ] in its own frame (x to its side, z forward). */
@@ -354,10 +321,6 @@ interface FighterSize {
 
 const tmpCorner = new Vector3();
 const tmpView = new Vector3();
-const tmpForward = new Vector3();
-const tmpRight = new Vector3();
-const tmpUp = new Vector3();
-const tmpPoint = new Vector3();
 
 /** A fighter's NDC x span and depth for this camera (its body box, turned to its facing). */
 function screenSpan(camera: PerspectiveCamera, driver: CreatureDriver, size: FighterSize): ScreenSpan {
@@ -386,50 +349,33 @@ function screenSpan(camera: PerspectiveCamera, driver: CreatureDriver, size: Fig
 }
 
 /** A spotlit note is this many view heights wide; the hazard card this wide. */
-const SPOT_NOTE_W = 0.62;
-const SPOT_HAZARD_W = 0.84;
+const SPOT_NOTE_W = 0.57;
+const SPOT_HAZARD_W = 0.67;
 /** The spotlight's centre: this high (NDC; between the top bar and The Voice's caption)... */
-const SPOT_Y_NDC = 0.14;
+const SPOT_Y_NDC = 0.34;
 /** ...and toward the open space between the fighters, at most this far off centre (NDC). */
 const SPOT_X_NDC = 0.3;
 /** Spotlit cards draw over the set from here (each takes 10), under the caption (950). */
 const SPOT_ORDER = 700;
-/** After the wall is placed (0.52) and its cards face the camera (0.55), before the slam (0.6). */
+/** After camera direction, before the slam (0.6). */
 const SPOT_PRIORITY = 0.56;
 
-interface WallCard {
+interface SpotlightCard {
   key: string;
-  /** Its slot on the wall (grid space). */
-  slot: Vector3Tuple;
   width: number;
   height: number;
   accent: string;
   title: string;
   body: string;
   bodySize: number;
-  /** Its spotlight [at, until] (phase seconds), or null when it goes straight to the wall (a late open). */
   window: [number, number] | null;
   /** Its fighter (a note slides in from that side of the frame); null for the hazard (drops in). */
   side: Side | null;
   seed: number;
 }
 
-const tmpSlot = new Vector3();
-const tmpScale = new Vector3();
-
-/**
- * The hazard card and the matchup notes. Each takes the spotlight in turn:
- * slammed in big in the middle of the frame (camera-fixed, over the set,
- * toward the open space between the fighters), held long enough to read
- * (spotlightTimes), then flown onto its slot on the wall: one camera-facing
- * grid hung in the open space between the fighters. Every frame the wall is
- * placed for the camera on air (on the far side of the big foreground
- * fighter of a low face-off shot, between the two when it fits), sized to
- * that gap, and kept under the letterbox and above The Voice's caption. It
- * eases with the slow push and jumps only on a cut. `centre` gets the
- * wall's middle (the shot focuses there).
- */
-function NotesWall({
+/** A single camera-facing card in the gap between the fighters, cleared before the next one. */
+function MatchupSpotlight({
   fight,
   sheets,
   plan,
@@ -437,7 +383,6 @@ function NotesWall({
   elapsed,
   drivers,
   sizes,
-  centre,
 }: {
   fight: FightRow;
   sheets: Record<Side, Champion>;
@@ -446,19 +391,17 @@ function NotesWall({
   elapsed: () => number;
   drivers: Record<Side, CreatureDriver>;
   sizes: Record<Side, FighterSize>;
-  centre: Vector3;
 }) {
   const services = useStage();
   const hazard = useMemo(() => relevantHazard(fight.arena, sheets.A, sheets.B), [fight.arena, sheets]);
-  const notes = useMemo(() => notesOf(fight).slice(0, 4), [fight]);
+  const notes = useMemo(() => notesOf(fight), [fight]);
   const pending = fight.matchup === "PENDING";
-  const grid = useMemo(() => cardGrid(pending ? 1 : notes.length), [pending, notes.length]);
   const sfx = stageSfx(services);
 
   // When the notes were first seen: the mount, or the moment the matchup call finished.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const notesSeenAt = useMemo(() => Math.max(mountedAt, elapsed()), [pending]);
-  const cards = useMemo<WallCard[]>(() => {
+  const cards = useMemo<SpotlightCard[]>(() => {
     // The hazard right after the slam; the notes with it, or once they are in (the matchup call can finish mid-face-off).
     const windows = spotlightPlan(
       hazard ? `${hazard.title} ${hazard.card}` : null,
@@ -466,11 +409,10 @@ function NotesWall({
       plan.cardsAt,
       notesSeenAt,
     );
-    const out: WallCard[] = [];
+    const out: SpotlightCard[] = [];
     if (hazard) {
       out.push({
         key: "hazard",
-        slot: grid.hazard,
         width: HAZARD_W,
         height: HAZARD_H,
         // The house's plum, like The Voice: teal and gold always mean a side.
@@ -488,7 +430,6 @@ function NotesWall({
       if (!window) return;
       out.push({
         key: note.key,
-        slot: grid.notes[index]!,
         width: NOTE_W,
         height: NOTE_H,
         accent: SIDE_COLORS[note.side],
@@ -500,95 +441,38 @@ function NotesWall({
         seed: 7 + index,
       });
     });
-    // A spotlight already over when the wall mounted (a late open): straight to the wall.
-    for (const card of out) if (card.window && card.window[1] + SPOTLIGHT_OUT_S <= mountedAt) card.window = null;
-    return out;
-  }, [hazard, pending, notes, notesSeenAt, mountedAt, grid, sheets, plan.cardsAt]);
-  const hazardWindow = cards[0]?.key === "hazard" ? cards[0].window : null;
-  const hazardLands = hazardWindow ? hazardWindow[1] + SPOTLIGHT_OUT_S : plan.cardsAt;
-  // When a card shows on the wall: as its spotlight lands (keyed by that, so a re-planned window remounts it), else (a late open) in a quick stagger.
-  const landsAt = (card: WallCard) => (card.window ? card.window[1] + SPOTLIGHT_OUT_S : null);
-  const wallDelay = (card: WallCard, index: number) => {
-    const lands = landsAt(card);
-    return lands !== null ? Math.max(0, lands - elapsed()) : 0.15 * index;
-  };
+    return out.filter((card) => card.window && card.window[1] + SPOTLIGHT_OUT_S > mountedAt);
+  }, [hazard, pending, notes, notesSeenAt, mountedAt, sheets, plan.cardsAt]);
 
-  const layout = useRef<Group>(null);
   const spotRoot = useRef<Group>(null);
   const spots = useRef<Record<string, Group | null>>({});
-  const slots = useRef<Record<string, Group | null>>({});
-  const placed = useRef({ snap: true, position: new Vector3(), yaw: 0, scale: 1, kind: null as GapKind | null, gapX: 0, spotX: 0, spotSnap: true });
-  const beats = useRef(new Map<string, { in: boolean; landed: boolean }>());
-  // Which side of the wall each fighter is on screen (notes slide in from their fighter's side).
-  const sideOf = useRef<Record<Side, number>>({ A: -1, B: 1 });
+  const placed = useRef({ snap: true, kind: null as GapKind | null, spotX: 0 });
+  const sounded = useRef(new Set<string>());
   useEffect(
     () =>
       services.events.on("cut", () => {
         placed.current.snap = true;
-        placed.current.spotSnap = true;
         placed.current.kind = null;
       }),
     [services],
   );
   useFrame((state, realDelta) => {
-    const node = layout.current;
-    if (!node) return;
-    const camera = state.camera as PerspectiveCamera;
-    const spans = { A: screenSpan(camera, drivers.A, sizes.A), B: screenSpan(camera, drivers.B, sizes.B) };
-    const tanH = Math.tan(MathUtils.degToRad(camera.fov) / 2);
-    const aspect = camera.aspect || 16 / 9;
-    const depth = MathUtils.clamp((spans.A.depth + spans.B.depth) / 2, 1.5, 14);
-    // The grid's NDC width at scale 1, and the sizes it may take on screen.
-    const perScale = grid.width / (depth * tanH * aspect);
-    const share = grid.width / FULL_GRID_WIDTH;
-    const readable = CARDS_READABLE_NDC * share;
-    const comfy = Math.max(readable, Math.min(perScale * CARDS_MAX_SCALE, CARDS_COMFY_NDC * share));
-    // Between the fighters (or beyond the far one) at a comfortable size, else shrunk to fit there, before covering the far fighter.
-    const gap = cardGap(spans.A, spans.B, comfy, readable / 0.94, placed.current.kind);
-    placed.current.kind = gap.kind;
-    const fitV = ((CARDS_NDC_TOP - CARDS_NDC_BOTTOM) * depth * tanH) / grid.height;
-    const minScale = Math.min(CARDS_MAX_SCALE, readable / perScale);
-    const scale = Math.min(fitV, MathUtils.clamp(((gap.to - gap.from) * 0.94) / perScale, minScale, CARDS_MAX_SCALE));
-    const cx = (gap.from + gap.to) / 2;
-    const cy = (CARDS_NDC_TOP + CARDS_NDC_BOTTOM) / 2;
-    if (process.env.NODE_ENV !== "production") window.__slopNotes = { spans, gap, scale, perScale, comfy, readable };
-    camera.getWorldDirection(tmpForward);
-    tmpRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
-    tmpUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
-    tmpPoint
-      .copy(camera.position)
-      .addScaledVector(tmpForward, depth)
-      .addScaledVector(tmpRight, cx * depth * tanH * aspect)
-      .addScaledVector(tmpUp, cy * depth * tanH);
-    centre.copy(tmpPoint);
-    const yaw = Math.atan2(camera.position.x - tmpPoint.x, camera.position.z - tmpPoint.z);
-    tmpPoint.y -= grid.centreY * scale;
-    const p = placed.current;
-    const ease = p.snap ? 1 : 1 - Math.exp(-realDelta * 5);
-    p.snap = false;
-    p.position.lerp(tmpPoint, ease);
-    p.yaw += shortAngle(yaw - p.yaw) * ease;
-    p.scale += (scale - p.scale) * ease;
-    p.gapX = cx;
-    node.position.copy(p.position);
-    node.rotation.set(0, p.yaw, 0);
-    node.scale.setScalar(p.scale);
-    for (const side of SIDES) sideOf.current[side] = (spans[side].minX + spans[side].maxX) / 2 >= cx ? 1 : -1;
-  }, 0.52);
-
-  // The spotlight: camera-fixed (1 unit = the view height), each card slammed in, held, then flown onto its slot.
-  useFrame((state, realDelta) => {
     const root = spotRoot.current;
     if (!root) return;
-    const camera = state.camera as PerspectiveCamera;
     const t = elapsed();
-    placeOnScreen(root, camera, screenDepth(camera, services.fx));
+    const camera = state.camera as PerspectiveCamera;
     const aspect = camera.aspect || 16 / 9;
-    const tanH = Math.tan(MathUtils.degToRad(camera.fov) / 2);
+    const spans = { A: screenSpan(camera, drivers.A, sizes.A), B: screenSpan(camera, drivers.B, sizes.B) };
     const p = placed.current;
-    const spotX = (MathUtils.clamp(p.gapX, -SPOT_X_NDC, SPOT_X_NDC) * aspect) / 2;
-    p.spotX = p.spotSnap ? spotX : MathUtils.damp(p.spotX, spotX, 6, realDelta);
-    p.spotSnap = false;
+    // Prefer the space between faces. The card may overlap their bounding boxes
+    // at the corners, where only a hand or a tail reaches.
+    const gap = cardGap(spans.A, spans.B, SPOT_NOTE_W / aspect, (0.6 * SPOT_NOTE_W) / aspect, p.kind);
+    p.kind = gap.kind;
+    const cx = (gap.from + gap.to) / 2;
+    const spotX = (MathUtils.clamp(cx, -SPOT_X_NDC, SPOT_X_NDC) * aspect) / 2;
+    p.spotX = p.snap ? spotX : MathUtils.damp(p.spotX, spotX, 6, realDelta);
+    p.snap = false;
+    placeOnScreen(root, camera, screenDepth(camera, services.fx));
     const spotY = SPOT_Y_NDC / 2;
     for (const card of cards) {
       const node = spots.current[card.key];
@@ -601,139 +485,57 @@ function NotesWall({
       node.visible = true;
       const [at, until] = window;
       const big = (card.side ? SPOT_NOTE_W : SPOT_HAZARD_W) / card.width;
-      let beat = beats.current.get(card.key);
-      if (!beat) {
-        beat = { in: false, landed: false };
-        beats.current.set(card.key, beat);
-      }
       if (t < until) {
         // Slam in: from its fighter's side (the hazard from above), big, smashing down to size with a little overshoot.
         const k = clamp01((t - at) / SPOTLIGHT_IN_S);
         const slide = 1 - easeOutCubic(k);
-        const from = card.side ? sideOf.current[card.side] : 0;
+        const span = card.side ? spans[card.side] : null;
+        const from = span ? Math.sign((span.minX + span.maxX) / 2 - cx) : 0;
         node.position.set(p.spotX + from * 0.55 * slide, spotY + (card.side ? 0 : 0.3 * slide), 0);
         node.scale.setScalar(big * (1 + 0.45 * (1 - easeOutBack(k, 2.2))));
         node.rotation.set(0, 0, -0.05 * from * slide + 0.012 * Math.sin(t * 1.7 + card.seed));
-        if (!beat.in) {
-          beat.in = true;
+        if (!sounded.current.has(card.key)) {
+          sounded.current.add(card.key);
           sfx.play("tap", { intensity: 0.7, gain: 0.7 });
           sfx.play("trickWhiff", { intensity: 0.3, gain: 0.4 });
         }
         continue;
       }
-      // Fly onto its slot: where the wall's card shows on screen now, at its size there.
-      const slot = slots.current[card.key];
       const k = easeInOutCubic(clamp01((t - until) / SPOTLIGHT_OUT_S));
-      let tx = p.spotX;
-      let ty = spotY;
-      let ts = big;
-      if (slot) {
-        const world = slot.getWorldScale(tmpScale).x;
-        slot.getWorldPosition(tmpSlot).applyMatrix4(camera.matrixWorldInverse);
-        const unit = 1 / (2 * Math.max(0.2, -tmpSlot.z) * tanH);
-        tx = tmpSlot.x * unit;
-        ty = tmpSlot.y * unit;
-        ts = world * unit;
-      }
-      node.position.set(MathUtils.lerp(p.spotX, tx, k), MathUtils.lerp(spotY, ty, k) + Math.sin(Math.PI * k) * 0.04, 0);
-      node.scale.setScalar(MathUtils.lerp(big, ts, k));
-      node.rotation.set(0, 0, 0.04 * Math.sin(Math.PI * k));
-      if (!beat.landed && k >= 0.98) {
-        beat.landed = true;
-        sfx.play("confirm", { intensity: 0.5, gain: 0.65 });
-      }
+      node.position.set(p.spotX, spotY + 0.08 * k, 0);
+      node.scale.setScalar(big * (1 - k));
     }
   }, SPOT_PRIORITY);
 
   return (
-    <>
-      <group ref={layout} name="matchup-cards">
-        {cards.map((card, index) => (
+    <group ref={spotRoot} name="matchup-spotlight">
+      {cards.map((card, index) =>
+        card.window ? (
           <group
-            key={`${card.key}@${landsAt(card)?.toFixed(2) ?? "late"}`}
-            position={card.slot}
+            key={card.key}
+            visible={false}
             ref={(group) => {
-              slots.current[card.key] = group;
+              spots.current[card.key] = group;
             }}
           >
-            <FaceCamera amount={0.4}>
-              <Card
-                width={card.width}
-                height={card.height}
-                accent={card.accent}
-                title={card.title}
-                body={card.body}
-                bodySize={card.bodySize}
-                enter={card.window ? "none" : "pop"}
-                delay={wallDelay(card, index)}
-                seed={card.seed}
-                sound={!card.window}
-              />
-            </FaceCamera>
+            <Card
+              width={card.width}
+              height={card.height}
+              accent={card.accent}
+              title={card.title}
+              body={card.body}
+              bodySize={card.bodySize}
+              enter="none"
+              idle={0}
+              realtime
+              seed={card.seed}
+              sound={false}
+              overlay={SPOT_ORDER + index * 10}
+            />
           </group>
-        ))}
-        <FaceCamera position={grid.thinking} amount={0.4}>
-          <ThinkingCard leaving={!pending} delay={Math.max(0, hazardLands - mountedAt)} />
-        </FaceCamera>
-      </group>
-      <group ref={spotRoot} name="matchup-spotlight">
-        {cards.map((card, index) =>
-          card.window ? (
-            <group
-              key={card.key}
-              visible={false}
-              ref={(group) => {
-                spots.current[card.key] = group;
-              }}
-            >
-              <Card
-                width={card.width}
-                height={card.height}
-                accent={card.accent}
-                title={card.title}
-                body={card.body}
-                bodySize={card.bodySize}
-                enter="none"
-                idle={0}
-                realtime
-                seed={card.seed}
-                sound={false}
-                overlay={SPOT_ORDER + index * 10}
-              />
-            </group>
-          ) : null,
-        )}
-      </group>
-    </>
-  );
-}
-
-function shortAngle(delta: number): number {
-  let d = delta;
-  while (d > Math.PI) d -= Math.PI * 2;
-  while (d < -Math.PI) d += Math.PI * 2;
-  return d;
-}
-
-/** While the matchup call runs: a card with "the Voice is thinking..." and a light sweeping across it. */
-function ThinkingCard({ leaving, delay }: { leaving: boolean; delay: number }) {
-  const sweep = useRef<Group>(null);
-  const services = useStage();
-  const width = NOTE_W;
-  useFrame(() => {
-    const node = sweep.current;
-    if (!node) return;
-    const t = services.clock.realElapsed;
-    node.position.x = (((t * 0.7) % 1.4) - 0.7) * width;
-  });
-  return (
-    <Card width={width} height={NOTE_H} title="MATCHUP NOTES" body="the Voice is thinking..." bodySize={0.062} accent={UI_COLORS.plum} enter="pop" leaving={leaving} delay={delay} seed={5}>
-      <group ref={sweep} position={[0, -0.06, faceZ() + 0.002]}>
-        <mesh material={uiToon("#fff6dc", { glow: 0.9 })} rotation={[0, 0, 0.35]}>
-          <planeGeometry args={[0.06, NOTE_H * 0.7]} />
-        </mesh>
-      </group>
-    </Card>
+        ) : null,
+      )}
+    </group>
   );
 }
 

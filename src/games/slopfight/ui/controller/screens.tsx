@@ -8,7 +8,8 @@ import { listParent, enter } from "@/lib/animations";
 import { usePlayers, useRoom, useRoomAction } from "@/room/context";
 import { Avatar } from "@/room/avatar";
 import { Stamp } from "@/room/moment";
-import { ChampionCard, PLATE } from "./champion-card";
+import type { Champion } from "../../sheet";
+import { PLATE } from "./champion-card";
 import { ForgingScreen, ReadyScreen } from "./forging";
 import { championsWaiting } from "./logic";
 import { UpgradeScreen } from "./build";
@@ -85,34 +86,42 @@ function myNextFight(mode: SlopfightMode, round: number, fighterId: string | nul
   if (index < 0) return null;
   const fight = fights[index]!;
   const rival = fighterById(mode, fight.a === fighterId ? fight.b : fight.a);
-  return { fight, index, count: fights.length, rival };
+  return { fight, index, rival };
 }
 
 export function RosterScreen() {
   const { view } = useRoom();
   const { mode, fighter, champion } = useMine();
   const next = myNextFight(mode, view.room.round, fighter?.id ?? null);
+  const rival = next?.rival?.champion;
+  if (!champion || !next || !rival) {
+    return <Screen center><p className="text-center text-base text-ink-dim">Eyes on the TV</p></Screen>;
+  }
+  const label = next.fight.isFinal ? "The Final" : next.fight.isThirdPlace ? "Third place" : next.index === 0 ? "First up" : "Up second";
   return (
-    <Screen>
-      <div className="flex flex-col items-center gap-1 pt-1 text-center">
-        <Kicker>{view.room.round === 3 ? "Final round" : `Round ${view.room.round}`}</Kicker>
-        <h2 className="font-display text-3xl font-bold text-ink">Get ready</h2>
-        {next && (
-          <p className="text-base text-ink-dim">
-            {next.fight.isFinal
-              ? `You're in the Final, against ${championName(next.rival?.champion)}`
-              : next.fight.isThirdPlace
-                ? `Third place is on the line, against ${championName(next.rival?.champion)}`
-                : `${next.index === 0 ? "First up" : "Up second"}: you against ${championName(next.rival?.champion)}`}
-          </p>
-        )}
+    <Screen center>
+      <div className="flex flex-col items-center gap-2 text-center">
+        <Kicker>Round {view.room.round}</Kicker>
+        <h2 className="font-display text-3xl font-bold text-ink">{label}</h2>
       </div>
-      {champion ? (
-        <ChampionCard champion={champion} />
-      ) : (
-        <p className="text-center text-base text-ink-dim">Four champions walk out. Eyes on the TV.</p>
-      )}
+      <div className="flex items-center justify-center gap-2">
+        <FighterPortrait champion={champion} />
+        <span className="font-display text-3xl font-black italic text-punch">VS</span>
+        <FighterPortrait champion={rival} />
+      </div>
+      <p className="text-center font-semibold text-ink-dim">Pick a winner when bets open</p>
     </Screen>
+  );
+}
+
+function FighterPortrait({ champion }: { champion: Champion }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
+      <span className="grid aspect-square w-full max-w-36 place-items-center rounded-full" style={{ background: PLATE }}>
+        <ChampionSilhouette champion={champion} className="size-[85%]" />
+      </span>
+      <span className="w-full truncate text-center font-display text-xl font-bold text-ink">{champion.name}</span>
+    </div>
   );
 }
 
@@ -192,7 +201,7 @@ export function StandingsScreen() {
 
 export function FinishedScreen() {
   const { view } = useRoom();
-  const { mode, fighter, champion } = useMine();
+  const { mode, fighter } = useMine();
   const meId = view.me?.playerId ?? null;
   const place = fighter && mode.podium ? mode.podium.indexOf(fighter.id) + 1 : 0;
   const winner = mode.podium ? fighterById(mode, mode.podium[0]) : null;
@@ -210,7 +219,6 @@ export function FinishedScreen() {
           </h2>
         )}
       </div>
-      {champion && <ChampionCard champion={champion} compact />}
       <Table meId={meId} />
     </Screen>
   );

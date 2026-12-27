@@ -10,6 +10,8 @@ export const TUTORIALS: Record<GameType, () => Promise<TutorialEntry>> = {
   MATCHSLOP: () => import("@/games/matchslop/tutorial/entry").then((module) => module.tutorial),
   QUIZSLOP: () => import("@/games/quizslop/tutorial/entry").then((module) => module.tutorial),
   SLOPFIGHT: () => import("@/games/slopfight/tutorial/entry").then((module) => module.tutorial),
+  SLOPSERVE: () => import("@/games/slopserve/tutorial/entry").then((module) => module.tutorial),
+  SLOPSPIN: () => import("@/games/slopspin/tutorial/entry").then((module) => module.tutorial),
 };
 
 const loading = new Map<GameType, Promise<TutorialEntry>>();

@@ -535,7 +535,7 @@ function LabReadout({ timeline, row }: { timeline: Timeline; row: FightRow }) {
     return () => window.clearInterval(timer);
   }, [timeline, row]);
   return (
-    <div className="pointer-events-none absolute top-[2.25rem] left-[0.5rem] z-10 rounded bg-black/55 px-[0.5rem] py-[0.25rem] font-mono text-[0.75rem] text-white">
+    <div className="pointer-events-none absolute top-[2.25rem] left-[0.5rem] z-10 rounded bg-canvas/90 px-[0.5rem] py-[0.25rem] font-mono text-[0.75rem] text-ink">
       {text}
     </div>
   );

@@ -175,7 +175,7 @@ function FightStage({ feed, fight, fightInput, live }: FightStageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [services, fight.id, stored?.hash, startsAt]);
 
-  // Hype from the room: the crowd gets louder and confetti flies (nothing else).
+  // Successful Hype reactions celebrate the striker without disturbing playback.
   const confetti = useRef<ConfettiHandle>(null);
   const lastHype = useRef(fight.hype);
   useEffect(() => {
@@ -184,7 +184,7 @@ function FightStage({ feed, fight, fightInput, live }: FightStageProps) {
     for (const side of ["A", "B"] as const) {
       const delta = fight.hype[side] - previous[side];
       if (delta <= 0) continue;
-      services.cheer(Math.min(1, 0.25 + delta * 0.06));
+      services.cheer(Math.min(1, 0.35 + delta * 0.16));
       const torso = conductor.view[side];
       const colors = sparkColors(fightInput[side === "A" ? "a" : "b"].palette);
       confetti.current?.burst({ origin: [torso.x, Math.max(0, torso.y) + 1.4, torso.z], colors, count: Math.min(60, 16 + delta * 6), speed: 3.2 });

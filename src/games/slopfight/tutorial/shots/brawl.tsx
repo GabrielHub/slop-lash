@@ -3,6 +3,7 @@
 import { useLocalCues } from "@/tutorial/clock";
 import { Burst, Camera, PhoneMock, Shake, Stamp, Tap } from "@/tutorial/kit";
 import { SPRINGS, clamp, ease, mix, progress, spring, wobble } from "@/tutorial/timeline";
+import { HYPE_POINTS } from "../../hype";
 import { ArenaStage, FLOOR_Y } from "../arenas";
 import { FloatingHealth, HypeMeter, healthAt } from "../fightkit";
 import { FREDOKA, Flash, INK, Slam, StarBurst, TOY, jiggle } from "../look";
@@ -10,10 +11,8 @@ import { HypeScreen } from "../phone";
 import { Toy } from "../toys";
 import { Flashes } from "./open";
 
-// "During the fight, smash the hype button. It doesn't help. It feels
-// amazing." then "Knock them out..." Round 2 on the Kitchen Counter: FIGHT!,
-// the bonks, a phone mashing Hype!, the meter over the ring going wild, a
-// zoom onto its plug (plugged into nothing), and the knockout.
+// The viewer taps the shark as it lands a blow. Hype pays the viewer.
+// The fight continues to the knockout on the Kitchen Counter.
 
 const SHARK_X = 760;
 const TOASTER_X = 1160;
@@ -22,7 +21,7 @@ const TOASTER_MAX = 120;
 const PHONE_W = 340;
 const PHONE_TOP = 196;
 /** The Hype! button's centre on the phone screen, in screen px. */
-const HYPE_BUTTON = { x: 195, y: 640 };
+const HYPE_BUTTON = { x: 105, y: 646 };
 const METER = { x: 960, y: 96 };
 const BARS_Y = 336;
 
@@ -37,12 +36,6 @@ function lunge(t: number, at: number): number {
 function recoil(t: number, at: number): number {
   if (t < at) return 0;
   return Math.exp(-(t - at) * 5) * Math.min(1, (t - at) / 0.05);
-}
-
-function sequenceTaps(from: number, to: number, step: number): number[] {
-  const taps: number[] = [];
-  for (let at = from; at <= to; at += step) taps.push(Number(at.toFixed(3)));
-  return taps;
 }
 
 function Bonk({ t, at, x, y, word }: { t: number; at: number; x: number; y: number; word: string }) {
@@ -62,10 +55,10 @@ export function BrawlShot() {
   const b = useLocalCues();
   const t = b.t;
   const fight = b.word("bet", "fight", 1);
-  const smash = b.word("bet", "smash");
-  const doesnt = b.word("bet", "doesn't");
-  const it2 = b.word("bet", "it", 1);
-  const amazing = b.word("bet", "amazing");
+  const tap = b.word("bet", "tap");
+  const score = b.word("bet", "for");
+  const earn = b.word("bet", "earn");
+  const points = b.word("bet", "points");
   const knock = b.word("finish", "knock", 0);
   const out = b.word("finish", "out");
 
@@ -92,26 +85,22 @@ export function BrawlShot() {
   const sharkSquash = toasterHits.reduce((sum, at) => sum + jiggle(t, at, 8, 22) * 0.25, 0);
   const toasterSquash = sharkHits.reduce((sum, at) => sum + jiggle(t, at, 8, 22) * 0.25, 0) + (t > ko + 0.5 ? jiggle(t, ko + 0.5, 8, 22) * 0.3 : 0);
 
-  // The phone, the mashing and the meter.
-  const phoneAt = smash - 0.2;
+  // One well-timed tap sends the meter into the red.
+  const phoneAt = tap - 0.2;
   const phoneIn = spring(t - phoneAt, { stiffness: 200, damping: 21 });
   const phoneOut = progress(t, knock - 0.05, 0.35, ease.in);
-  const taps = [...sequenceTaps(smash + 0.08, doesnt - 0.12, 0.11), ...sequenceTaps(it2 + 0.02, amazing + 0.45, 0.095)];
-  let needle = 0;
-  for (const tap of taps) if (t >= tap) needle += Math.exp(-(t - tap) * 1.3) * 0.13;
-  needle = clamp(needle, 0, 1.12);
+  const hit = fight + 1.55;
+  const pressed = score - 0.12;
+  const needle = t < pressed ? 0 : 1.12 * Math.exp(-(t - pressed) * 0.58);
   const wild = clamp((needle - 0.6) * 3);
   const needleShown = needle + wobble(t * 9, 3) * 0.06 * wild;
 
   const wide = { y: 530, zoom: 1.2 };
   const cameraKeys = [
     { at: 0, x: 960, ...wide },
-    { at: smash - 0.1, x: 960, ...wide },
-    { at: smash + 0.3, x: 830, ...wide },
-    { at: doesnt - 0.12, x: 830, ...wide },
-    { at: doesnt + 0.22, x: 990, y: 400, zoom: 2.05 },
-    { at: it2 - 0.08, x: 990, y: 400, zoom: 2.05 },
-    { at: it2 + 0.3, x: 830, ...wide },
+    { at: tap - 0.1, x: 960, ...wide },
+    { at: tap + 0.3, x: 830, ...wide },
+    { at: score, x: 830, ...wide },
     { at: knock - 0.05, x: 830, ...wide },
     { at: knock + 0.35, x: 980, y: 530, zoom: 1.3 },
     { at: out, x: 1010, y: 520, zoom: 1.4 },
@@ -125,9 +114,9 @@ export function BrawlShot() {
           <Camera keys={cameraKeys}>
             <ArenaStage id="kitchen" t={t} />
             <HypeMeter x={METER.x} y={METER.y} needle={needleShown} glow={needle} t={t} />
-            {t > amazing - 0.1 && t < amazing + 0.9 && (
+            {t > points - 0.1 && t < points + 0.9 && (
               <div className="absolute" style={{ left: METER.x, top: METER.y + 140 }}>
-                <Burst at={amazing - 0.05} count={26} speed={900} gravity={1300} size={18} shape="star" colors={[TOY.butter.hex, "#FFF4DC", TOY.tangerine.hex]} seed={21} />
+                <Burst at={points - 0.05} count={26} speed={900} gravity={1300} size={18} shape="star" colors={[TOY.butter.hex, "#FFF4DC", TOY.tangerine.hex]} seed={21} />
               </div>
             )}
             <Toy
@@ -175,32 +164,29 @@ export function BrawlShot() {
         </Shake>
       </Shake>
 
-      {/* "It feels amazing": the crowd's flashes go off. */}
-      <Flashes t={t} times={[it2 + 0.2, it2 + 0.38, amazing - 0.05, amazing + 0.12, amazing + 0.3, amazing + 0.5]} seed={12} />
+      {/* The crowd's flashes go off. */}
+      <Flashes t={t} times={[earn + 0.2, earn + 0.38, points - 0.05, points + 0.12, points + 0.3, points + 0.5]} seed={12} />
 
-      {/* The phone: Hype!, mashed. */}
+      {/* The Hype pads. */}
       {t > phoneAt && phoneOut < 1 && (
         <div className="absolute" style={{ left: mix(-460, 70, phoneIn) - phoneOut * 560, top: PHONE_TOP, transform: `rotate(${mix(-10, -3, phoneIn)}deg)` }}>
           <PhoneMock width={PHONE_W}>
-            <HypeScreen t={t} taps={taps} health={{ A: sharkHealth, B: toasterHealth }} />
-            {taps.map((at) => (
-              <div key={at} className="absolute" style={{ left: HYPE_BUTTON.x + 30 + Math.sin(at * 37) * 26, top: HYPE_BUTTON.y + 40 + Math.cos(at * 29) * 20 }}>
-                <Tap at={at} size={64} />
-              </div>
-            ))}
+            <HypeScreen t={t} hit={hit} tap={pressed} health={{ A: sharkHealth, B: toasterHealth }} />
+            <div className="absolute" style={{ left: HYPE_BUTTON.x, top: HYPE_BUTTON.y }}>
+              <Tap at={pressed} size={64} />
+            </div>
           </PhoneMock>
-          {t > amazing - 0.1 && t < amazing + 1 && (
+          {t > points - 0.1 && t < points + 1 && (
             <div className="absolute" style={{ left: PHONE_W / 2, top: 520 }}>
-              <Burst at={amazing - 0.05} count={24} speed={1000} gravity={900} size={26} shape="heart" colors={[TOY.butter.hex, TOY.bubblegum.hex, "#FFF4DC"]} seed={4} />
+              <Burst at={points - 0.05} count={24} speed={1000} gravity={900} size={26} shape="heart" colors={[TOY.butter.hex, TOY.bubblegum.hex, "#FFF4DC"]} seed={4} />
             </div>
           )}
         </div>
       )}
 
-      {/* "It doesn't help." */}
-      {t > doesnt + 0.2 && t < it2 + 0.05 && (
-        <div className="absolute left-[1220px] top-[250px]">
-          <Stamp text="Not plugged in" at={doesnt + 0.22} tone="fail" size={60} rotate={-6} out={it2 - 0.2} />
+      {t > score && t < points + 0.6 && (
+        <div className="absolute left-[1350px] top-[164px]">
+          <Stamp text={`+${HYPE_POINTS} HYPE`} at={score} tone="punch" size={64} rotate={-6} out={points + 0.3} />
         </div>
       )}
 

@@ -1,3 +1,4 @@
+import { ROSTER_SECONDS, STANDINGS_SECONDS } from "@/games/slopfight/constants";
 import { FIXTURE_NOW, fixtureView, type Fixture } from "./base";
 import { EMPTY_RECORD } from "@/games/slopfight/tournament";
 import {
@@ -192,7 +193,7 @@ export const slopfightFixtures: Fixture[] = [
     label: "Roster: get ready",
     view: nightView(
       { phase: "ROSTER", round: 1 },
-      playing("ROSTER", 1, { phaseDeadline: FIXTURE_NOW + 12_000 }),
+      playing("ROSTER", 1, { phaseStartedAt: FIXTURE_NOW - 4_000, phaseDeadline: FIXTURE_NOW + (ROSTER_SECONDS - 4) * 1000 }),
     ),
   },
   {
@@ -275,7 +276,7 @@ export const slopfightFixtures: Fixture[] = [
     label: "Standings: after round 1",
     view: nightView(
       { phase: "STANDINGS", round: 1 },
-      playing("STANDINGS", 1, { phaseDeadline: FIXTURE_NOW + 5_000 }),
+      playing("STANDINGS", 1, { phaseStartedAt: FIXTURE_NOW - 1_000, phaseDeadline: FIXTURE_NOW + (STANDINGS_SECONDS - 1) * 1000 }),
     ),
   },
   {

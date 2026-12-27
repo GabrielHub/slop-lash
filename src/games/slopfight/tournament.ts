@@ -85,7 +85,7 @@ export function roundArena(arenas: readonly ArenaId[], round: number): ArenaId {
   return arena;
 }
 
-/** The sim's time limit: house-versus-house fights are bets only and shorter. */
+/** The sim's time limit: house-versus-house fights have a shorter timer. */
 export function fightLimitMs(aIsHouse: boolean, bIsHouse: boolean): number {
   return aIsHouse && bIsHouse ? HOUSE_FIGHT_LIMIT_MS : FIGHT_LIMIT_MS;
 }

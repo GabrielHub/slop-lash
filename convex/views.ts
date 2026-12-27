@@ -8,6 +8,8 @@ import { matchslopView } from "./matchslop/view";
 import { quizslopView } from "./quizslop/view";
 import { slopfightView, type ViewScope } from "./slopfight/view";
 import { sloplashView } from "./sloplash/view";
+import { slopserveView } from "./slopserve/view";
+import { slopspinView } from "./slopspin/view";
 
 const MAX_MODEL_USAGES = 32;
 
@@ -31,6 +33,10 @@ async function modeView(
       return quizslopView(ctx, game, viewerId, players);
     case "SLOPFIGHT":
       return slopfightView(ctx, game, viewerId, scope);
+    case "SLOPSERVE":
+      return slopserveView(ctx, game, viewerId, players);
+    case "SLOPSPIN":
+      return slopspinView(ctx, game, viewerId);
   }
 }
 

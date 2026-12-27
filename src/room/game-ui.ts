@@ -81,6 +81,8 @@ export interface GameUi extends Pick<GameMeta, "name" | "tagline"> {
    * matchup share `matchup:${round}:${step}`.
    */
   sceneKey?(view: RoomView): string;
+  /** Keep phone input and motion permissions mounted across related phases. */
+  controllerSceneKey?(view: RoomView): string;
   /** A stage title card for this view, or null. */
   titleCard?(view: RoomView): TitleCardSpec | null;
   /** The stage draws its own hero countdown here, so the shell hides its clock. */

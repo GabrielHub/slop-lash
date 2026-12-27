@@ -285,7 +285,8 @@ describe("start and Build", () => {
       seq: 0,
       strokes: [{ c: 1, w: 1, p: [100, 100, 800, 800] }],
     });
-    await runFor(room.t, 80_000, 1_000);
+    const build = await phase(room);
+    await runFor(room.t, build.phaseDeadline! - Date.now() - 1_000, 1_000);
     await heartbeat(room.t, room.caps);
     // Step until the deadline tick moves BUILD to the Foundry.
     for (let i = 0; i < 200 && (await phase(room)).phase === "BUILD"; i += 1) {
@@ -427,11 +428,14 @@ describe("fights", () => {
     const game = await room.t.run((ctx) => ctx.db.get("games", room.gameId));
     expect(game!.phaseDeadline).toBe(phaseStartedAt + 1_500 + 12_000 + 3_500);
 
-    // Non-owners hype; owners can't.
-    await expect(
-      room.t.mutation(api.slopfight.play.hype, { capability: room.host, count: 5 }),
-    ).rejects.toThrow(/Owners/);
-    await pump(room, 18_000);
+    // No points before the first impact or after the reaction window.
+    const tap = () => room.t.mutation(api.slopfight.play.hype, {
+      capability: room.host, fightId: live.id, beat: 0, side: "A",
+    });
+    expect(await tap()).toBeNull();
+    await pump(room, 4_000);
+    expect(await tap()).toBeNull();
+    await pump(room, 14_000);
     expect((await phase(room)).phase).toBe("RESULT");
     const result = (await sf(room)).fights[0]!;
     // Host owns A (won by KO): 200 + 100; both bet A: +100 each.
@@ -512,6 +516,27 @@ describe("fights", () => {
 });
 
 describe("a whole game", () => {
+  test("keeping all four champions starts the next line-up without waiting or paying for another forge", async () => {
+    const room = await fightRoom(setup(), 4);
+    await throughBuild(room);
+    await pump(room);
+    await playRound(room);
+    await hostNext(room);
+    const { phaseGeneration } = await phase(room);
+    const before = (await fighters(room)).map((fighter) => fighter.champion);
+    const skip = (capability: string, generation = phaseGeneration) =>
+      room.t.mutation(api.slopfight.play.skipUpgrade, { capability, phaseGeneration: generation });
+    await expect(skip(room.host, phaseGeneration - 1)).rejects.toThrow(/closed/);
+    for (const capability of room.caps.slice(0, 3)) await skip(capability);
+    expect((await phase(room)).phase).toBe("UPGRADE");
+    await skip(room.caps[3]!);
+    expect((await phase(room)).phase).toBe("ROSTER");
+    await pump(room);
+    expect((await fighters(room)).map((fighter) => fighter.champion)).toEqual(before);
+    expect(mock.forges.filter((call) => call.mode === "upgrade")).toEqual([]);
+    expect((await fights(room)).filter((fight) => fight.round === 2 && fight.outcome)).toHaveLength(2);
+  });
+
   test.each([2, 3, 4])(
     "%i humans: qualifiers, standings, upgrades, seeding, third place then the Final, podium",
     async (humans) => {

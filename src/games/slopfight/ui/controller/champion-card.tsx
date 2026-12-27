@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { pop, press } from "@/lib/animations";
 import { Sheet } from "@/room/menu-sheet";
 import { finishGroups } from "../../finishes";
-import { bodyPlanLabel, type Champion } from "../../sheet";
+import { bodyPlanLabel, signatureMove, type Champion } from "../../sheet";
 import { DRAWING_CANVAS_HEX, FINISH_INFO, MOVE_TYPE_INFO, TOY_COLOR_VALUES, TRAIT_INFO, type MoveType } from "../../vocab";
 import { Pips } from "./shared";
 import { ChampionSilhouette } from "./silhouette";
@@ -79,9 +79,9 @@ export function ChampionCard({
         </div>
       </header>
       <div className="flex flex-col gap-3 p-4">
-        {!compact && <p className="text-[15px] leading-snug text-ink-dim">{champion.bio}</p>}
+        <p className="text-[15px] leading-snug text-ink-dim">{champion.bio}</p>
         <ul className="flex flex-col gap-1.5">
-          {champion.moves.map((move) => (
+          {(compact ? [signatureMove(champion)] : champion.moves).map((move) => (
             <li key={move.name} className="flex items-center gap-2.5 rounded-xl bg-raised/60 px-2.5 py-2">
               <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${MOVE_TONE[move.type]}`}>
                 <MoveTypeIcon type={move.type} />
@@ -96,20 +96,20 @@ export function ChampionCard({
             </li>
           ))}
         </ul>
-        {finishes.length > 0 && (
+        {!compact && finishes.length > 0 && (
           <ul className="flex flex-col gap-1.5" aria-label="Made of">
             {finishes.map((group) => (
               <li key={group.finish} className="flex items-center gap-2.5 rounded-xl bg-raised/60 px-2.5 py-2">
                 <FinishSwatch finish={group.finish} className="size-8" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-bold capitalize text-ink">{group.label}</span>
-                  {!compact && <span className="block text-xs text-ink-dim">{FINISH_INFO[group.finish].card}</span>}
+                  <span className="block text-xs text-ink-dim">{FINISH_INFO[group.finish].card}</span>
                 </span>
               </li>
             ))}
           </ul>
         )}
-        <ul className="flex flex-wrap gap-1.5">
+        {!compact && <ul className="flex flex-wrap gap-1.5">
           {champion.traits.map((trait) => (
             <li
               key={trait}
@@ -119,8 +119,8 @@ export function ChampionCard({
               {trait}
             </li>
           ))}
-        </ul>
-        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5">
+        </ul>}
+        {!compact && <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5">
           {STATS.map(([key, label]) => (
             <div key={key} className="contents">
               <dt className="text-sm font-bold text-ink-dim">{label}</dt>
@@ -129,7 +129,7 @@ export function ChampionCard({
               </dd>
             </div>
           ))}
-        </dl>
+        </dl>}
       </div>
     </motion.article>
   );

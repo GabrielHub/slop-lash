@@ -380,7 +380,7 @@ function VsBadge() {
 function Chip({ member, size }: { member: CastMember; size: number }) {
   return (
     <div
-      className="grid place-items-center rounded-full font-display font-black leading-none text-white"
+      className="grid place-items-center rounded-full font-display font-black leading-none text-accent-ink"
       style={{
         width: size,
         height: size,

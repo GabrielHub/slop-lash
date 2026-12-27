@@ -15,6 +15,7 @@ import {
   kit,
   phase,
   pump,
+  scores,
   sf,
   start,
   throughBuild,
@@ -40,21 +41,28 @@ test.each(["result", "early end"])("hype preserves room documents and freezes to
   const ownerIndex = beforeFighters.findIndex((fighter) => fighter._id === fight.a);
   const capability = room.caps[spectatorIndex]!;
 
-  await expect(
-    room.t.mutation(api.slopfight.play.hype, {
-      capability: room.caps[ownerIndex]!,
-      count: 1,
-    }),
-  ).rejects.toThrow(/Owners/);
-  await expect(
-    room.t.mutation(api.slopfight.play.hype, { capability: "invalid", count: 1 }),
-  ).rejects.toThrow();
-
-  await room.t.mutation(api.slopfight.play.hype, { capability, count: 5 });
-  await room.t.mutation(api.slopfight.play.hype, { capability, count: 100, side: "A" });
-  await room.t.mutation(api.slopfight.play.hype, { capability, count: 0 });
+  const cheer = (cap: string, side: "A" | "B", beat = 0, fightId = fight._id) =>
+    room.t.mutation(api.slopfight.play.hype, { capability: cap, fightId, beat, side });
+  const owner = room.caps[ownerIndex]!;
+  const others = room.caps.filter((cap) => cap !== owner && cap !== capability);
+  expect(beforeView.fights[0]!.hypeBeats).toEqual([{ t: 1_000, side: "A" }]);
+  await expect(cheer("invalid", "A")).rejects.toThrow();
+  // A future cue can't be guessed before the ready signal.
+  expect(await cheer(owner, "A")).toBeNull();
+  await pump(room, fight.startsAt! + 600 - Date.now());
+  expect(await cheer(others[0]!, "A")).toBe("EARLY");
+  await pump(room, 700);
+  expect(await cheer(owner, "A", 0, beforeFights[1]!._id)).toBeNull();
+  expect(await cheer(owner, "A", 0.5)).toBeNull();
+  expect(await cheer(owner, "A", 1)).toBeNull();
+  expect(await cheer(others[0]!, "A")).toBe("EARLY");
+  expect(await cheer(others[1]!, "B")).toBe("MISS");
+  expect(await cheer(others[1]!, "A")).toBe("MISS");
+  expect(await cheer(owner, "A")).toBe("HIT");
+  expect(await cheer(capability, "A")).toBe("HIT");
+  expect(await cheer(capability, "A")).toBe("HIT");
   const crowd = await room.t.query(api.slopfight.stage.hype, { roomCode: room.code });
-  expect(crowd).toEqual({ fightId: fight._id, hype: { A: 20, B: 5 } });
+  expect(crowd).toEqual({ fightId: fight._id, hype: { A: 2, B: 0 } });
   expect(await fights(room)).toEqual(beforeFights);
   expect(await fighters(room)).toEqual(beforeFighters);
   expect(await sf(room)).toEqual(beforeView);
@@ -68,12 +76,15 @@ test.each(["result", "early end"])("hype preserves room documents and freezes to
     expect((await fights(room)).find((entry) => entry._id === fight._id)?.scoredAt).toBeUndefined();
     expect(await fighters(room)).toEqual(beforeFighters);
   }
-  expect((await sf(room)).fights.find((entry) => entry.id === fight._id)?.hype).toEqual({ A: 20, B: 5 });
+  expect((await sf(room)).fights.find((entry) => entry.id === fight._id)?.hype).toEqual({ A: 2, B: 0 });
   expect(await room.t.query(api.slopfight.stage.hype, { roomCode: room.code })).toBeNull();
   if (endMode === "result") {
-    await room.t.mutation(api.slopfight.play.hype, { capability, count: 10 });
+    expect(await cheer(capability, "A")).toBeNull();
+    expect(await scores(room)).toEqual({ Host: 325, Ana: 0, Bo: 25, Cy: 0 });
+  } else {
+    expect(await scores(room)).toEqual({ Host: 0, Ana: 0, Bo: 0, Cy: 0 });
   }
-  expect((await sf(room)).fights.find((entry) => entry.id === fight._id)?.hype).toEqual({ A: 20, B: 5 });
+  expect((await sf(room)).fights.find((entry) => entry.id === fight._id)?.hype).toEqual({ A: 2, B: 0 });
 
   // The new per-game rows participate in the same bounded cleanup as the replay.
   await room.t.mutation(internal.cleanup.deleteGame, { gameId: room.gameId });

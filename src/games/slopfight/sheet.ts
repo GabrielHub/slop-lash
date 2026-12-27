@@ -71,6 +71,11 @@ export type ForgeResult = z.infer<typeof ForgeResultSchema>;
 export type Palette = Champion["palette"];
 export type Face = Champion["face"];
 
+/** Spotlight the hardest-hitting move, with sheet order breaking ties. */
+export function signatureMove(champion: Champion): Move {
+  return champion.moves.reduce((best, move) => move.power > best.power ? move : best);
+}
+
 export type {
   Anchor,
   BodyPlan,

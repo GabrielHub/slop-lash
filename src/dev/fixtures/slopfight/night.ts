@@ -1,6 +1,7 @@
 import type { ModeView, RoomPlayer, RoomView } from "@/room/context";
 import type { ArenaId } from "@/games/slopfight/arenas";
-import { FIGHT_LEAD_MS, RESULT_SECONDS } from "@/games/slopfight/constants";
+import { BUILD_SECONDS, FACE_OFF_SECONDS, FIGHT_LEAD_MS, RESULT_SECONDS, UPGRADE_SECONDS } from "@/games/slopfight/constants";
+import { hypeBeats } from "@/games/slopfight/hype";
 import { resolveModifiers, type MatchupNote } from "@/games/slopfight/modifiers";
 import { sampleById } from "@/games/slopfight/samples";
 import {
@@ -340,6 +341,7 @@ function play(game: Game, cursor: Cursor, viewer: RoomPlayer | null = game.playe
       ),
       walkOn: bout.walkOn,
       hype: revealed ? bout.hype : { A: 0, B: 0 },
+      hypeBeats: current && cursor.phase === "FIGHT" ? hypeBeats(outcome.events) : [],
       bets: {
         A: betsShown ? bets.filter((bet) => bet.side === "A").map((bet) => bet.playerId) : [],
         B: betsShown ? bets.filter((bet) => bet.side === "B").map((bet) => bet.playerId) : [],
@@ -660,7 +662,7 @@ export const patches =
 
 const BUILD_ROOM = playing("BUILD", 1, {
   phaseStartedAt: FIXTURE_NOW - 38_000,
-  phaseDeadline: FIXTURE_NOW + 52_000,
+  phaseDeadline: FIXTURE_NOW + (BUILD_SECONDS - 38) * 1000,
 });
 
 /** Build-phase fighters: nothing forged yet except the house, which forges at once. */
@@ -780,6 +782,7 @@ export function fourFaceOff(): RoomView {
     walkOn:
       step === 0 ? ["Larry has read the terms. All of them.", "Jelly Supreme floats in."] : null,
     hype: { A: 0, B: 0 },
+    hypeBeats: [],
     bets: step === 0 ? { A: [sam.id], B: [priya.id] } : { A: [], B: [] },
     mine: null,
     revealed: false,
@@ -796,8 +799,8 @@ export function fourFaceOff(): RoomView {
     {
       ...ROOM,
       ...playing("FACE_OFF", 1, {
-        phaseStartedAt: FIXTURE_NOW - 6_000,
-        phaseDeadline: FIXTURE_NOW + 9_000,
+        phaseStartedAt: FIXTURE_NOW - 2_000,
+        phaseDeadline: FIXTURE_NOW + (FACE_OFF_SECONDS - 2) * 1000,
       }),
     },
     mode({ myFighterId: fighters[0]!.id, fighters, fights, currentFightId: fights[0]!.id }),
@@ -810,8 +813,8 @@ export function fourFaceOff(): RoomView {
 export const faceOffRoom = (round: number, step: number) =>
   playing("FACE_OFF", round, {
     step,
-    phaseStartedAt: FIXTURE_NOW - 6_000,
-    phaseDeadline: FIXTURE_NOW + 9_000,
+    phaseStartedAt: FIXTURE_NOW - 2_000,
+    phaseDeadline: FIXTURE_NOW + (FACE_OFF_SECONDS - 2) * 1000,
   });
 export const fightRoom = (round: number, step: number) =>
   playing("FIGHT", round, { step, phaseStartedAt: FIXTURE_NOW - 10_000, phaseDeadline: null });
@@ -873,6 +876,7 @@ export function simPending(round: number, step: number) {
             seed: null,
             awards: null,
             hype: { A: 3, B: 1 },
+            hypeBeats: [],
           }
         : fight,
     );
@@ -887,6 +891,7 @@ export function bySeed(round: number, step: number) {
       return {
         ...fight,
         decidedBySeed: true,
+        hypeBeats: [],
         outcome: {
           ...outcome,
           method: "DECISION" as FightMethod,
@@ -905,7 +910,7 @@ export function bySeed(round: number, step: number) {
 
 export const UPGRADE_ROOM = playing("UPGRADE", 2, {
   phaseStartedAt: FIXTURE_NOW - 9_000,
-  phaseDeadline: FIXTURE_NOW + 21_000,
+  phaseDeadline: FIXTURE_NOW + (UPGRADE_SECONDS - 9) * 1000,
 });
 
 /** Round 2's upgrade: everyone still on their round-1 sheet at version 0. */

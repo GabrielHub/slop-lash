@@ -12,7 +12,6 @@ import { formatFightTime, readableEventLog } from "./event-log";
 import {
   cardBodySize,
   cardGap,
-  cardGrid,
   chainFaceOffLines,
   FACE_OFF_LINE_GAP_MS,
   FACE_OFF_PLAN,
@@ -202,22 +201,23 @@ describe("face-off plan", () => {
 
   it("spotlights the cards one at a time, in order, landing by the face-off's minimum", () => {
     const hazard = "Crumb Cover Tiny fighters hide among the crumbs: smaller hurtbox.";
-    // Four notes, the most a matchup applies.
-    const notes = [
-      "Briefcase is useless near the sink: Strike -1",
-      "Pinchy McSnips loves a greasy counter: Speed +15%",
-      "Light as a crumb: Knockback taken +1%",
-      "Claws grip the wet tiles well: Can't be pushed",
-    ];
+    // All four still apply in the simulation. Only one per fighter gets the spotlight.
+    const notes = notesOf({ applied: [], notes: [
+      { side: "A", reason: "Briefcase is useless near the sink", modifies: "strikePower", value: -1 },
+      { side: "A", reason: "Slippery shoes", modifies: "speed", value: -10 },
+      { side: "B", reason: "Pinchy McSnips loves a greasy counter", modifies: "speed", value: 15 },
+      { side: "B", reason: "Tiny claws", modifies: "reach", value: -1 },
+    ] });
+    expect(notes.map((note) => note.side)).toEqual(["A", "B"]);
     const plan = FACE_OFF_PLAN;
-    const known = spotlightPlan(hazard, notes, plan.cardsAt, 0);
+    const known = spotlightPlan(hazard, notes.map((note) => note.line), plan.cardsAt, 0);
     const all = [known.hazard!, ...known.notes];
-    expect(all).toHaveLength(5);
+    expect(all).toHaveLength(3);
     expect(all[0]![0]).toBe(plan.cardsAt);
     for (const [index, [at, until]] of all.entries()) {
       // Each one is up long enough to read the gist.
       expect(until - at - SPOTLIGHT_IN_S).toBeGreaterThanOrEqual(1 - 1e-9);
-      if (index > 0) expect(at).toBeGreaterThan(all[index - 1]![1]);
+      if (index > 0) expect(at).toBeGreaterThanOrEqual(all[index - 1]![1] + SPOTLIGHT_OUT_S);
     }
     expect(all.at(-1)![1] + SPOTLIGHT_OUT_S).toBeLessThanOrEqual(SPOTLIGHT_END_S + 1e-6);
   });
@@ -290,22 +290,6 @@ describe("face-off plan", () => {
 });
 
 describe("matchup cards", () => {
-  it("stacks the notes in rows of two above the hazard card, never overlapping", () => {
-    const grid = cardGrid(3);
-    expect(grid.notes).toHaveLength(3);
-    const [first, second, third] = [grid.notes[0]!, grid.notes[1]!, grid.notes[2]!];
-    expect(first[1]).toBe(second[1]);
-    expect(first[1] - third[1]).toBeGreaterThanOrEqual(NOTE_H);
-    expect(second[0] - first[0]).toBeGreaterThanOrEqual(NOTE_W);
-    // A lone last note is centred, and clears the hazard card under it.
-    expect(third[0]).toBe(0);
-    expect(third[1] - grid.hazard[1]).toBeGreaterThanOrEqual((NOTE_H + HAZARD_H) / 2);
-    expect(grid.thinking[1]).toBe(third[1]);
-    expect(grid.width).toBeCloseTo(2 * NOTE_W + 0.14);
-    expect(grid.height).toBeGreaterThan(2 * NOTE_H + HAZARD_H);
-    expect(cardGrid(0).width).toBeCloseTo(HAZARD_W);
-  });
-
   it("sizes a card's body to fit under its title band", () => {
     // Every arena hazard fits its card at full size; a long note shrinks, a short one does not.
     for (const arena of ["FLOODED_GARAGE", "KITCHEN_COUNTER", "ROOFTOP"] as const) {

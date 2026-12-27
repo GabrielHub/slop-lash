@@ -317,7 +317,7 @@ export function InkTool({
       onClick={onClick}
       disabled={disabled}
       className={`grid aspect-square w-full max-w-11 cursor-pointer place-items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-        armed ? "bg-fail text-white" : "bg-raised text-ink"
+        armed ? "bg-fail text-accent-ink" : "bg-raised text-ink"
       }`}
     >
       {children}

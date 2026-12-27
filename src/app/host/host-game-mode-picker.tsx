@@ -44,7 +44,7 @@ export function HostGamePicker({
               key={id}
               data-game={option.theme}
               style={style}
-              className={`relative flex h-[4.5rem] cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 text-left transition-[border-color,box-shadow] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-(--card-accent)/60 sm:h-auto sm:min-h-[8.5rem] sm:flex-col sm:items-start sm:gap-1 sm:p-4 ${
+              className={`relative flex min-h-[4.5rem] cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-1.5 text-left transition-[border-color,box-shadow] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-(--card-accent)/60 sm:min-h-[7rem] sm:flex-col sm:items-start sm:gap-1 sm:p-4 ${
                 selected
                   ? "border-(--card-accent) shadow-[0_0_32px_-10px_var(--card-accent)]"
                   : "border-edge hover:border-edge-strong"

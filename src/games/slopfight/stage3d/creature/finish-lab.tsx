@@ -264,7 +264,7 @@ function Labels({ variants }: { variants: FinishVariant[] }) {
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-around px-6">
       {variants.map((v) => (
-        <div key={v.id} className="rounded-md bg-black/55 px-2 py-0.5 font-mono text-[12px] text-white">
+        <div key={v.id} className="rounded-md bg-canvas/90 px-2 py-0.5 font-mono text-[12px] text-ink">
           {v.title}
         </div>
       ))}

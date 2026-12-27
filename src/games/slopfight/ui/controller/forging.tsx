@@ -171,7 +171,7 @@ export function ReadyScreen({
           </span>
         </div>
       )}
-      <ChampionCard champion={champion} />
+      <ChampionCard champion={champion} compact />
       {footer && <p className="text-center text-base text-ink-dim">{footer}</p>}
     </Screen>
   );
