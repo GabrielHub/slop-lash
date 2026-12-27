@@ -233,7 +233,8 @@ any URL there with a `v` query as immutable for a year. A tutorial's `voice.mp3`
 carries its own hash, written into `timing.ts`.
 
 Only a live stage fetches the shared sounds ahead of time (`warmSharedSounds`).
-A phone fetches each one when it first plays.
+SlopFight brings its own, so its stage, like every phone, fetches a shared one
+when it first plays.
 
 ### Convex data and functions
 

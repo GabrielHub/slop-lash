@@ -64,9 +64,10 @@ function StageColumn({
   // plays on top, so that scene (a 3D canvas) stays mounted into the game.
   const tutorial = useTutorialRun();
   useTutorialWarmup(live);
+  // A game that owns its lobby brings its own sounds and plays almost none of these.
   useEffect(() => {
-    if (live) warmSharedSounds();
-  }, [live]);
+    if (live && !ownsLobby) warmSharedSounds();
+  }, [live, ownsLobby]);
   const tutorialScene = tutorial !== null && !ownsLobby;
   const sceneId = tutorialScene
     ? "tutorial"
