@@ -1,16 +1,8 @@
+import { base64ToArrayBuffer } from "@/lib/base64";
 import { activateAudio, getAudioContext, getNarratorBusNode } from "@/lib/sounds";
 
 const INITIAL_BUFFER_S = 0.05;
 const STALE_THRESHOLD_S = 3;
-
-function base64ToArrayBuffer(base64: string): ArrayBuffer {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index++) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return bytes.buffer;
-}
 
 /** Schedules complete encoded speech clips on the shared narrator audio bus. */
 export class NarratorPlaybackQueue {

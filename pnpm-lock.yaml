@@ -180,6 +180,9 @@ importers:
       '@ai-sdk/anthropic':
         specifier: 4.0.128
         version: 4.0.128(zod@4.6.7)
+      '@breezystack/lamejs':
+        specifier: 1.2.7
+        version: 1.2.7
       '@convex-dev/presence':
         specifier: 0.4.1
         version: 0.4.1(convex@1.52.0(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -238,9 +241,6 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@breezystack/lamejs':
-        specifier: 1.2.7
-        version: 1.2.7
       '@edge-runtime/vm':
         specifier: 5.0.0
         version: 5.0.0

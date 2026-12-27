@@ -1,16 +1,10 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { motion } from "motion/react";
 import { api } from "../../../../convex/_generated/api";
+import { useAudioState } from "@/components/audio-controls";
 import { NarratorPlaybackQueue } from "@/games/sloplash/narrator-audio";
 import {
   buildHurryUpNarration,
@@ -18,27 +12,19 @@ import {
   type NarrationCue,
 } from "@/games/sloplash/narrator-events";
 import { BoundedSerialQueue } from "@/games/sloplash/narrator-request-queue";
-import {
-  activateAudio,
-  getAudioStatus,
-  setNarratorDucking,
-  subscribeAudio,
-} from "@/lib/sounds";
+import { setNarratorDucking } from "@/lib/sounds";
 import { useModeView, useRoom } from "@/room/context";
+import { NarratorIndicator, narratorStatus, type NarratorStatus } from "@/room/narrator-indicator";
 
 const MAX_PENDING_NARRATIONS = 4;
 const HURRY_UP_SECONDS = 15;
 
-export type NarratorStatus = "off" | "blocked" | "ready" | "generating" | "speaking" | "error";
-
 type NarrationTask = { capability: string; cue: NarrationCue; generation: number };
-
-const getServerAudioStatus = () => "idle" as const;
 
 /**
  * Speaks cues through the host's speakers: the server writes and voices each
- * line, and clips play one after another. Turning the narrator off cuts
- * whatever is queued; reaching the end only stops new lines.
+ * line, and clips play one after another. Turning the narrator off or muting
+ * cuts whatever is queued; reaching the end only stops new lines.
  */
 function useNarrator(capability: string | null, enabled: boolean, canSpeak: boolean) {
   const generate = useAction(api.narrator.generate);
@@ -49,7 +35,7 @@ function useNarrator(capability: string | null, enabled: boolean, canSpeak: bool
   const [speaking, setSpeaking] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const audioStatus = useSyncExternalStore(subscribeAudio, getAudioStatus, getServerAudioStatus);
+  const { muted, status: audioStatus } = useAudioState();
   const playback = useRef<NarratorPlaybackQueue | null>(null);
   const requests = useRef<BoundedSerialQueue<NarrationTask> | null>(null);
   const generation = useRef(0);
@@ -73,8 +59,8 @@ function useNarrator(capability: string | null, enabled: boolean, canSpeak: bool
   }, [stop]);
 
   useEffect(() => {
-    if (!enabled) stop();
-  }, [enabled, stop]);
+    if (!enabled || muted) stop();
+  }, [enabled, muted, stop]);
 
   const queue = useCallback(() => {
     requests.current ??= new BoundedSerialQueue<NarrationTask>(
@@ -114,7 +100,8 @@ function useNarrator(capability: string | null, enabled: boolean, canSpeak: bool
     return requests.current;
   }, []);
 
-  const ready = enabled && audioStatus === "ready";
+  // Muted, a line would be written, voiced and downloaded for nobody.
+  const ready = enabled && audioStatus === "ready" && !muted;
   const narrate = useCallback(
     (cue: NarrationCue) => {
       if (!ready || !canSpeak || !capability || !cue.fallbackText.trim()) return;
@@ -125,25 +112,13 @@ function useNarrator(capability: string | null, enabled: boolean, canSpeak: bool
     [ready, canSpeak, capability, queue],
   );
 
-  const status: NarratorStatus = !enabled
-    ? "off"
-    : audioStatus === "error" || audioStatus === "unsupported"
-      ? "error"
-      : audioStatus !== "ready"
-        ? "blocked"
-        : speaking
-          ? "speaking"
-          : generating
-            ? "generating"
-            : error
-              ? "error"
-              : "ready";
+  const status = narratorStatus({ enabled, audioStatus, speaking, generating, error });
 
   return { narrate, ready: ready && canSpeak, status, error };
 }
 
-const STATUS_LABELS: Record<Exclude<NarratorStatus, "off">, string> = {
-  blocked: "Enable audio",
+const LABELS: Record<Exclude<NarratorStatus, "off">, string> = {
+  blocked: "Tap to enable narrator",
   error: "Narrator error",
   generating: "Narrator writing",
   ready: "Narrator ready",
@@ -153,32 +128,14 @@ const STATUS_LABELS: Record<Exclude<NarratorStatus, "off">, string> = {
 const BAR_HEIGHTS = [0.55, 0.9, 0.65, 0.8];
 const BAR_DELAYS = [0, 0.12, 0.06, 0.18];
 
-/**
- * A small round icon in the bottom-left corner: bars that move while the
- * narrator speaks, red on an error. Its words live in the tooltip and for
- * screen readers only. When the browser blocks audio it becomes the one
- * thing to tap.
- */
-function NarratorIndicator({ status, detail }: { status: NarratorStatus; detail: string | null }) {
-  if (status === "off") return null;
-  const label = STATUS_LABELS[status];
-  if (status === "blocked") {
-    return (
-      <button
-        type="button"
-        onClick={() => void activateAudio()}
-        className="fixed bottom-4 left-4 z-40 cursor-pointer rounded-full border border-edge bg-surface px-3 py-1.5 text-sm font-bold text-gold-ink"
-      >
-        Tap to enable narrator
-      </button>
-    );
-  }
-  const tone = status === "error" ? "text-fail" : "text-teal";
+/** Bars that move while the narrator speaks, red on an error. */
+function NarratorBars({ status, detail }: { status: NarratorStatus; detail: string | null }) {
   return (
-    <output
-      className={`fixed bottom-4 left-4 z-40 grid size-[2.5rem] place-items-center rounded-full border border-edge bg-surface ${tone}`}
-      title={detail ?? label}
-      aria-label={label}
+    <NarratorIndicator
+      status={status}
+      labels={LABELS}
+      detail={detail}
+      className={status === "error" ? "text-fail" : "text-teal"}
     >
       <span className="flex h-[1rem] w-[1.1rem] items-end justify-between" aria-hidden="true">
         {BAR_HEIGHTS.map((height, index) => (
@@ -207,7 +164,7 @@ function NarratorIndicator({ status, detail }: { status: NarratorStatus; detail:
           />
         ))}
       </span>
-    </output>
+    </NarratorIndicator>
   );
 }
 
@@ -249,5 +206,5 @@ export function SloplashStageEffects() {
     return () => window.clearTimeout(timer);
   }, [ready, room.phase, room.phaseDeadline, clockOffsetMs, narrate]);
 
-  return <NarratorIndicator status={status} detail={error} />;
+  return <NarratorBars status={status} detail={error} />;
 }

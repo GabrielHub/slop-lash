@@ -10,20 +10,19 @@
 // before their moment is (the fight's opening call, at the face-off) can be
 // prefetched so they are ready when it comes.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
+import { useAudioState } from "@/components/audio-controls";
+import { base64ToArrayBuffer } from "@/lib/base64";
 import {
   activateAudio,
   getAudioContext,
-  getAudioStateVersion,
-  getAudioStatus,
   getNarratorBusNode,
-  isMuted,
   setNarratorDucking,
-  subscribeAudio,
 } from "@/lib/sounds";
 import { useRoom } from "@/room/context";
+import { NarratorIndicator, narratorStatus, type NarratorStatus } from "@/room/narrator-indicator";
 import {
   SpeechRequests,
   placeClip,
@@ -36,14 +35,6 @@ import {
 const LATE_S = 1.5;
 /** Requests in flight at once: enough to stay ahead of a fight, few enough to keep order. */
 const CONCURRENCY = 2;
-
-export type SlopfightNarratorStatus =
-  | "off"
-  | "blocked"
-  | "ready"
-  | "generating"
-  | "speaking"
-  | "error";
 
 type Speak = (args: {
   capability: string;
@@ -63,13 +54,6 @@ interface VoiceEvents {
   onTalking: (talking: boolean) => void;
   onBusy: (requests: number) => void;
   onError: (message: string | null) => void;
-}
-
-function base64ToArrayBuffer(base64: string): ArrayBuffer {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return bytes.buffer;
 }
 
 /**
@@ -267,9 +251,6 @@ class VoicePlayer {
   }
 }
 
-const getServerAudioStatus = () => "idle" as const;
-const getServerVersion = () => 0;
-
 const NO_LINES: readonly VoiceLine[] = [];
 
 /**
@@ -286,8 +267,7 @@ export function useSlopfightNarrator(
 ) {
   const { view, capability, clockOffsetMs } = useRoom();
   const { room, me } = view;
-  const audioStatus = useSyncExternalStore(subscribeAudio, getAudioStatus, getServerAudioStatus);
-  useSyncExternalStore(subscribeAudio, getAudioStateVersion, getServerVersion);
+  const { muted, status: audioStatus } = useAudioState();
   const enabled = Boolean(
     me?.isHost &&
     room.ttsMode === "ON" &&
@@ -295,7 +275,7 @@ export function useSlopfightNarrator(
     capability &&
     room.status === "PLAYING",
   );
-  const ready = enabled && audioStatus === "ready" && !isMuted();
+  const ready = enabled && audioStatus === "ready" && !muted;
   const generate = useAction(api.narrator.generate);
 
   const [busy, setBusy] = useState(0);
@@ -329,24 +309,12 @@ export function useSlopfightNarrator(
     player.prefetch(prefetch);
   }, [player, lines, prefetch, ready]);
 
-  const status: SlopfightNarratorStatus = !enabled
-    ? "off"
-    : audioStatus === "error" || audioStatus === "unsupported"
-      ? "error"
-      : audioStatus !== "ready"
-        ? "blocked"
-        : speaking
-          ? "speaking"
-          : busy > 0
-            ? "generating"
-            : error
-              ? "error"
-              : "ready";
+  const status = narratorStatus({ enabled, audioStatus, speaking, generating: busy > 0, error });
 
   return { status, error };
 }
 
-const LABELS: Record<Exclude<SlopfightNarratorStatus, "off">, string> = {
+const LABELS: Record<Exclude<NarratorStatus, "off">, string> = {
   blocked: "Tap to enable the Voice",
   error: "The Voice lost its voice",
   generating: "The Voice is warming up",
@@ -368,27 +336,11 @@ export function SlopfightNarrator({
   prefetch?: readonly VoiceLine[];
 }) {
   const { status, error } = useSlopfightNarrator(lines, prefetch);
-  if (status === "off") return null;
-  if (status === "blocked") {
-    return (
-      <button
-        type="button"
-        onClick={() => void activateAudio()}
-        className="fixed bottom-4 left-4 z-40 cursor-pointer rounded-full border border-edge bg-surface px-3 py-1.5 text-sm font-bold text-gold-ink"
-      >
-        {LABELS.blocked}
-      </button>
-    );
-  }
   const tone =
     status === "error" ? "bg-fail" : status === "speaking" ? "animate-pulse bg-teal" : "bg-teal/50";
   return (
-    <output
-      className="fixed bottom-4 left-4 z-40 grid size-[2.5rem] place-items-center rounded-full border border-edge bg-surface"
-      title={error ?? LABELS[status]}
-      aria-label={LABELS[status]}
-    >
+    <NarratorIndicator status={status} labels={LABELS} detail={error}>
       <span className={`size-[0.8rem] rounded-full ${tone}`} aria-hidden="true" />
-    </output>
+    </NarratorIndicator>
   );
 }

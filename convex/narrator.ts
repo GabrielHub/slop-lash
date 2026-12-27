@@ -5,6 +5,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action, type ActionCtx } from "./_generated/server";
 import { getGatewaySpeechModel } from "../src/lib/ai-gateway";
+import { wavToMp3 } from "../src/lib/wav-to-mp3";
 import {
   decodeXmlEntities,
   PLAYER_TEXT_IS_DATA,
@@ -160,7 +161,9 @@ export const generate = action({
         maxRetries: 1,
         abortSignal: AbortSignal.timeout(NARRATOR_TTS_TIMEOUT_MS),
       });
-      return { audioBase64: result.audio.base64 };
+      // The speech model only writes uncompressed audio, about five times the MP3.
+      const audio = wavToMp3(result.audio.uint8Array);
+      return { audioBase64: Buffer.from(audio).toString("base64") };
     } finally {
       await recorded;
     }
