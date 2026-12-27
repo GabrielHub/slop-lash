@@ -17,6 +17,7 @@ import {
 } from "./slopfight/constants";
 import * as serve from "./slopserve/constants";
 import * as spin from "./slopspin/constants";
+import * as haul from "./slophaul/constants";
 
 /**
  * Each game's static facts, shared by its `GameUi` and the host setup page.
@@ -109,5 +110,16 @@ export const GAME_META = {
     timerToggle: null,
     minPlayers: spin.MIN_PLAYERS,
     maxPlayers: spin.MAX_PLAYERS,
+  },
+  SLOPHAUL: {
+    name: "SlopHaul",
+    tagline: "One crane. Pull together.",
+    theme: "slophaul",
+    accent: "var(--punch)",
+    supportsNarrator: false,
+    supportsAiPlayers: false,
+    timerToggle: null,
+    minPlayers: haul.MIN_PLAYERS,
+    maxPlayers: haul.MAX_PLAYERS,
   },
 } satisfies Record<GameType, GameMeta>;

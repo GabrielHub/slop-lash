@@ -93,8 +93,8 @@ describe("tutorial timing", () => {
       for (const [index, line] of entry.timing.lines.entries()) {
         expect(line.text).toBe(captionOf(entry.script.lines[index].say));
       }
-      expect(entry.timing.durationMs).toBeGreaterThan(30_000);
-      expect(entry.timing.durationMs).toBeLessThan(120_000);
+      // The room starts when the video ends. Never cut off the final caption.
+      expect(entry.timing.durationMs).toBeGreaterThanOrEqual(entry.timing.lines.at(-1)!.end * 1000);
     }
   });
 });

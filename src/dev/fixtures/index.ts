@@ -7,6 +7,7 @@ import { slopfightFixtures } from "./slopfight";
 import { sloplashFixtures } from "./sloplash";
 import { slopserveFixtures } from "./slopserve";
 import { slopspinFixtures } from "./slopspin";
+import { slophaulFixtures } from "./slophaul";
 
 export type { Fixture } from "./base";
 
@@ -17,6 +18,7 @@ export const FIXTURES: Record<GameType, Fixture[]> = {
   SLOPFIGHT: slopfightFixtures,
   SLOPSERVE: slopserveFixtures,
   SLOPSPIN: slopspinFixtures,
+  SLOPHAUL: slophaulFixtures,
 };
 
 export function findFixture(id: string): Fixture | undefined {

@@ -7,6 +7,7 @@ export const gameTypeValidator = v.union(
   v.literal("SLOPFIGHT"),
   v.literal("SLOPSERVE"),
   v.literal("SLOPSPIN"),
+  v.literal("SLOPHAUL"),
 );
 
 /** Coarse room lifecycle. The mode-specific step lives in `games.phase`. */

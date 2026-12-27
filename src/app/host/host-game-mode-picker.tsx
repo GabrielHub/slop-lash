@@ -44,7 +44,7 @@ export function HostGamePicker({
               key={id}
               data-game={option.theme}
               style={style}
-              className={`relative flex min-h-[4.5rem] cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-1.5 text-left transition-[border-color,box-shadow] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-(--card-accent)/60 sm:min-h-[7rem] sm:flex-col sm:items-start sm:gap-1 sm:p-4 ${
+              className={`relative flex min-h-[4.5rem] cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-1.5 text-left transition-[border-color,box-shadow] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-(--card-accent)/60 sm:flex-col sm:items-start sm:gap-1 sm:px-4 sm:py-3 sm:last:odd:col-span-2 sm:last:odd:flex-row sm:last:odd:items-center ${
                 selected
                   ? "border-(--card-accent) shadow-[0_0_32px_-10px_var(--card-accent)]"
                   : "border-edge hover:border-edge-strong"
@@ -94,7 +94,7 @@ export function HostGamePicker({
                   {option.tagline}
                 </span>
               </span>
-              <span className="shrink-0 text-sm tabular-nums text-ink-dim/80 sm:mt-auto sm:pt-2">
+              <span className="shrink-0 text-sm tabular-nums text-ink-dim/80 sm:mt-auto sm:pt-1">
                 {playerRangeLabel(option)}
               </span>
             </motion.label>

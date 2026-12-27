@@ -10,6 +10,7 @@ const LOADERS: Record<GameType, () => Promise<GameUi>> = {
   SLOPFIGHT: () => import("@/games/slopfight/ui").then((module) => module.slopfightUi),
   SLOPSERVE: () => import("@/games/slopserve/ui").then((module) => module.slopserveUi),
   SLOPSPIN: () => import("@/games/slopspin/ui").then((module) => module.slopspinUi),
+  SLOPHAUL: () => import("@/games/slophaul/ui").then((module) => module.slophaulUi),
 };
 
 type Settling<T> = Promise<T> & { status?: "pending" | "fulfilled" | "rejected" };

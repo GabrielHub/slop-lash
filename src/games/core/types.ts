@@ -6,5 +6,6 @@ export const GAME_TYPES = [
   "SLOPFIGHT",
   "SLOPSERVE",
   "SLOPSPIN",
+  "SLOPHAUL",
 ] as const;
 export type GameType = (typeof GAME_TYPES)[number];

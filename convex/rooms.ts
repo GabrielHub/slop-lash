@@ -21,12 +21,18 @@ import { gameTypeValidator, matchSlopIdentityValidator, ttsModeValidator } from 
 import type { GameType } from "../src/games/core/types";
 import { GAME_META } from "../src/games/meta";
 import { TOTAL_ROUNDS as SPIN_ROUNDS } from "../src/games/slopspin/constants";
+import { TOTAL_ROUNDS as HAUL_ROUNDS } from "../src/games/slophaul/constants";
 import { FREE_PLAY_WRITER_MODEL_ID, getFreePlayAiPlayersError } from "../src/lib/free-play";
 import { getModelByModelId, selectUniqueModelsByProvider } from "../src/lib/models";
 
 const MAX_ROOM_CODE_ATTEMPTS = 10;
 const MAX_SEAT_SESSIONS = 8;
 const MAX_ROOM_SESSIONS = 64;
+const FIXED_ROUNDS: Partial<Record<GameType, number>> = {
+  SLOPSERVE: 1,
+  SLOPSPIN: SPIN_ROUNDS,
+  SLOPHAUL: HAUL_ROUNDS,
+};
 /** A phone that dropped this long before the end still counts as at the table. */
 const REMATCH_AWAY_GRACE_MS = 60_000;
 
@@ -138,8 +144,7 @@ export const create = action({
     const capabilityHash = await hashCapabilitySecret(secret);
     const ttsMode = meta.supportsNarrator ? (args.ttsMode ?? "OFF") : "OFF";
     // These games have fixed clocks and scoring, including on rematches.
-    const fixedRounds =
-      args.gameType === "SLOPSERVE" ? 1 : args.gameType === "SLOPSPIN" ? SPIN_ROUNDS : null;
+    const fixedRounds = FIXED_ROUNDS[args.gameType];
     for (let attempt = 0; attempt < MAX_ROOM_CODE_ATTEMPTS; attempt += 1) {
       const roomCode = createRoomCode();
       const result:
@@ -153,7 +158,7 @@ export const create = action({
         host,
         aiPlayers,
         totalRounds: fixedRounds ?? args.totalRounds ?? (args.gameType === "MATCHSLOP" ? 5 : 3),
-        timersDisabled: fixedRounds === null && (args.timersDisabled ?? false),
+        timersDisabled: fixedRounds === undefined && (args.timersDisabled ?? false),
         tutorial: args.tutorial ?? false,
         ttsMode,
         ttsVoice: ttsMode === "ON" ? args.ttsVoice?.trim() || "RANDOM" : "RANDOM",

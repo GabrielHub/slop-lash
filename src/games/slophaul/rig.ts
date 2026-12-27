@@ -1,0 +1,158 @@
+import { CARGO_RADIUS, HAUL_MS, HOLD_MS, SETTLE_MS } from "./constants";
+
+export type Point = { x: number; y: number };
+export type Power = -1 | 0 | 1;
+export type Rig = Point & {
+  at: number;
+  vx: number;
+  vy: number;
+  power: number[];
+  expires: number[];
+  bumps: number;
+  lastBump: number;
+  settled: number;
+  delivered: boolean;
+};
+
+const STEP_MS = 20;
+const d = Math.SQRT1_2;
+const corners = [
+  { x: -d, y: -d },
+  { x: d, y: -d },
+  { x: d, y: d },
+  { x: -d, y: d },
+];
+const pairs = corners.slice(0, 2);
+// 120° between cables. Equal pulls balance and the two angled pulls
+// together match the horizontal winch's strength.
+const triangle = [
+  { x: -1, y: 0 },
+  { x: 0.5, y: -Math.sqrt(3) / 2 },
+  { x: 0.5, y: Math.sqrt(3) / 2 },
+];
+
+export function cables(count: number) {
+  return count === 2 ? pairs : count === 3 ? triangle : corners;
+}
+
+const courses = [
+  {
+    name: "Rubber Duck",
+    start: { x: 220, y: 350 },
+    target: { x: 770, y: 230 },
+    radius: 96,
+    bumpers: [],
+  },
+  {
+    name: "Wedding Cake",
+    start: { x: 800, y: 398 },
+    target: { x: 225, y: 170 },
+    radius: 83,
+    bumpers: [{ x: 535, y: 310, r: 68 }],
+  },
+  {
+    name: "UFO",
+    start: { x: 175, y: 145 },
+    target: { x: 832, y: 365 },
+    radius: 76,
+    bumpers: [
+      { x: 365, y: 182, r: 72 },
+      { x: 633, y: 365, r: 72 },
+    ],
+  },
+];
+
+export function course(round: number) {
+  return courses[round - 1] ?? courses[0];
+}
+
+export function startRig(count: number, round: number): Rig {
+  return {
+    ...course(round).start,
+    at: 0,
+    vx: 0,
+    vy: 0,
+    power: Array(count).fill(0),
+    expires: Array(count).fill(0),
+    bumps: 0,
+    lastBump: -1000,
+    settled: 0,
+    delivered: false,
+  };
+}
+
+export function setPower(rig: Rig, seat: number, power: Power) {
+  rig.power[seat] = power;
+  rig.expires[seat] = power ? rig.at + HOLD_MS : 0;
+}
+
+function rebound(rig: Rig, nx: number, ny: number, depth: number) {
+  rig.x += depth * nx;
+  rig.y += depth * ny;
+  const speed = -(rig.vx * nx + rig.vy * ny);
+  if (speed <= 0) return;
+  const impulse = 1.58 * speed;
+  rig.vx += impulse * nx;
+  rig.vy += impulse * ny;
+  // One bump per impact, even when the crew keeps pushing against a wall.
+  if (speed > 42 && rig.at - rig.lastBump > 400) {
+    rig.lastBump = rig.at;
+    rig.bumps++;
+  }
+}
+
+/** Same fixed-size steps on the server and every screen. Velocity in dock units per second. */
+export function advanceRig(rig: Rig, round: number, elapsed: number): Rig {
+  const { target, radius, bumpers } = course(round);
+  const directions = cables(rig.power.length);
+  const until = Math.min(elapsed, HAUL_MS);
+  while (!rig.delivered && rig.at + STEP_MS <= until) {
+    let ax = 0;
+    let ay = 0;
+    for (let i = 0; i < rig.power.length; i++) {
+      if (!rig.power[i]) continue;
+      ax += directions[i].x * rig.power[i];
+      ay += directions[i].y * rig.power[i];
+      if (rig.at + STEP_MS >= rig.expires[i]) setPower(rig, i, 0);
+    }
+    // A pair can lift together. Cap combined thrust to keep a four-person rig steerable.
+    const drive = 16 / Math.max(1, Math.sqrt(ax * ax + ay * ay) / 1.55);
+    const friction = ax || ay ? 0.925 : 0.9;
+    rig.vx = rig.vx * friction + drive * ax;
+    rig.vy = rig.vy * friction + drive * ay;
+    // End sub-pixel coasting so idle screens can stop requesting frames.
+    if (Math.abs(rig.vx) + Math.abs(rig.vy) < 0.01 && !rig.power.some(Boolean)) {
+      rig.vx = rig.vy = 0;
+      if ((rig.x - target.x) ** 2 + (rig.y - target.y) ** 2 > radius ** 2) {
+        rig.at = Math.floor(until / STEP_MS) * STEP_MS;
+        rig.settled = 0;
+        break;
+      }
+    }
+    rig.x += (rig.vx * STEP_MS) / 1000;
+    rig.y += (rig.vy * STEP_MS) / 1000;
+    rig.at += STEP_MS;
+    const margin = CARGO_RADIUS + 12;
+    if (rig.x < margin) rebound(rig, 1, 0, margin - rig.x);
+    if (rig.x > 1000 - margin) rebound(rig, -1, 0, rig.x - 1000 + margin);
+    if (rig.y < margin) rebound(rig, 0, 1, margin - rig.y);
+    if (rig.y > 560 - margin) rebound(rig, 0, -1, rig.y - 560 + margin);
+    for (const obstacle of bumpers) {
+      const dx = rig.x - obstacle.x,
+        dy = rig.y - obstacle.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      const depth = obstacle.r + CARGO_RADIUS - distance;
+      if (depth > 0) rebound(rig, dx / distance, dy / distance, depth);
+    }
+    const close = (rig.x - target.x) ** 2 + (rig.y - target.y) ** 2 <= radius ** 2;
+    const slow = rig.vx ** 2 + rig.vy ** 2 <= 65 ** 2;
+    rig.settled = close && slow ? rig.settled + STEP_MS : 0;
+    if (rig.settled >= SETTLE_MS) rig.delivered = true;
+  }
+  return rig;
+}
+
+export function deliveryPoints(rig: Rig) {
+  if (!rig.delivered) return 0;
+  return 100 + Math.floor((HAUL_MS - rig.at) / 1000) * 5 + (rig.bumps === 0 ? 50 : 0);
+}

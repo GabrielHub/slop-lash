@@ -1,4 +1,32 @@
-/* Court and arena accents follow the selected light or dark shell. */
+/* Arcade accents follow the selected light or dark shell. */
+[data-game="slophaul"] {
+  --bg: #fcf7ec;
+  --surface: #fffefd;
+  --raised: #f4ecda;
+  --ink: #11263d;
+  --ink-dim: #506175;
+  --punch: #006966;
+  --punch-hover: #005655;
+  --teal: #007676;
+  --teal-ink: var(--teal);
+  --edge: #d4d8ce;
+  --edge-strong: #8fa89c;
+}
+
+[data-theme="dark"][data-game="slophaul"],
+[data-theme="dark"] [data-game="slophaul"] {
+  --bg: #082038;
+  --surface: #102d40;
+  --raised: #183e54;
+  --ink: #fff7e7;
+  --ink-dim: #b9d4d6;
+  --punch: #ffdf56;
+  --punch-hover: #ffed9f;
+  --teal: #7fe9df;
+  --edge: #345571;
+  --edge-strong: #648ba0;
+}
+
 [data-game="slopserve"] {
   --bg: #f3faf5;
   --surface: #ffffff;

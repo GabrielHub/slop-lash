@@ -9,6 +9,7 @@ import { timing as slopfight } from "../games/slopfight/tutorial/timing";
 import { timing as sloplash } from "../games/sloplash/tutorial/timing";
 import { timing as slopserve } from "../games/slopserve/tutorial/timing";
 import { timing as slopspin } from "../games/slopspin/tutorial/timing";
+import { timing as slophaul } from "../games/slophaul/tutorial/timing";
 
 export const TUTORIAL_DURATION_MS: Record<GameType, number> = {
   SLOPLASH: sloplash.durationMs,
@@ -17,6 +18,7 @@ export const TUTORIAL_DURATION_MS: Record<GameType, number> = {
   SLOPFIGHT: slopfight.durationMs,
   SLOPSERVE: slopserve.durationMs,
   SLOPSPIN: slopspin.durationMs,
+  SLOPHAUL: slophaul.durationMs,
 };
 
 /** How many answers each video's practice question offers, for games that have one. */

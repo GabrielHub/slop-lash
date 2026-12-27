@@ -14,6 +14,7 @@ import { slopfightTables } from "./slopfight/tables";
 import { sloplashTables } from "./sloplash/tables";
 import { slopserveTables } from "./slopserve/tables";
 import { slopspinTables } from "./slopspin/tables";
+import { slophaulTables } from "./slophaul/tables";
 
 export default defineSchema({
   /**
@@ -295,4 +296,5 @@ export default defineSchema({
   ...sloplashTables,
   ...slopserveTables,
   ...slopspinTables,
+  ...slophaulTables,
 });

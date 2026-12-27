@@ -21,7 +21,7 @@ mkdirSync(out, { recursive: true });
 
 try {
   for (const game of (
-    args.games ?? "SLOPFIGHT,SLOPLASH,MATCHSLOP,QUIZSLOP,SLOPSERVE,SLOPSPIN"
+    args.games ?? "SLOPFIGHT,SLOPLASH,MATCHSLOP,QUIZSLOP,SLOPSERVE,SLOPSPIN,SLOPHAUL"
   ).split(",")) {
     console.log(`Checking ${game}`);
     const contexts = [];
