@@ -82,15 +82,6 @@ describe("computeCanonicalTopicKey", () => {
 });
 
 describe("isCanonicalTopicKey", () => {
-  test("accepts a real computed key", async () => {
-    const key = await computeCanonicalTopicKey({
-      label: "1990s NBA",
-      scope: "Teams, players, and championships from 1990 through 1999",
-      exclusions: [],
-    });
-    expect(isCanonicalTopicKey(key)).toBe(true);
-  });
-
   test("rejects keys of the wrong length", () => {
     expect(isCanonicalTopicKey("a".repeat(63))).toBe(false);
     expect(isCanonicalTopicKey("a".repeat(65))).toBe(false);

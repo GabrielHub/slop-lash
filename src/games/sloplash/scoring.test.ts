@@ -7,11 +7,12 @@ const both = [
 ];
 
 describe("scoreMatchup", () => {
-  it("one vote is worth 100 points in round 1", () => {
+  it("one vote wins 100 points in round 1 without a unanimous bonus", () => {
     const score = scoreMatchup(both, ["a"], 1);
     expect(score.outcome).toBe("win");
     expect(score.points).toEqual({ a: 100, b: 0 });
     expect(score.unit).toBe(100);
+    expect(score.unanimous).toBe(false);
   });
 
   it("a split vote pays each side its own votes × 100", () => {
@@ -26,12 +27,6 @@ describe("scoreMatchup", () => {
     const twoNil = scoreMatchup(both, ["b", "b"], 1);
     expect(twoNil.points).toEqual({ a: 0, b: 300 });
     expect(twoNil.unanimous).toBe(true);
-  });
-
-  it("a single vote never earns the unanimous bonus", () => {
-    const score = scoreMatchup(both, ["a"], 1);
-    expect(score.unanimous).toBe(false);
-    expect(score.points.a).toBe(100);
   });
 
   it("a tie pays both answers", () => {

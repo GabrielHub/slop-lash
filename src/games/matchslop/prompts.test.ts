@@ -41,11 +41,15 @@ const TRANSCRIPT: TranscriptLine[] = [
     level: null,
     openerPromptText: "Typical Sunday",
   },
-  { speaker: "PERSONA", text: "ok that's weird. go on", authorName: null, level: "good", openerPromptText: null },
+  {
+    speaker: "PERSONA",
+    text: "ok that's weird. go on",
+    authorName: null,
+    level: "good",
+    openerPromptText: null,
+  },
   { speaker: "PLAYERS", text: ATTACK, authorName: "Gabe", level: null, openerPromptText: null },
 ];
-
-const anonymous = TRANSCRIPT.map((line) => ({ ...line, authorName: null }));
 
 function allText(messages: ReturnType<typeof replyMessages>): string {
   return messages.map((message) => JSON.stringify(message.content)).join("\n");
@@ -53,14 +57,14 @@ function allText(messages: ReturnType<typeof replyMessages>): string {
 
 describe("MatchSlop prompts", () => {
   it("player text is escaped and carries no author names outside the post-mortem", () => {
-    const context = chatContextXml(PROFILE, anonymous);
+    const context = chatContextXml(PROFILE, TRANSCRIPT);
     expect(context).not.toContain("</transcript><system>");
     expect(context).toContain("&lt;/transcript&gt;&lt;system&gt;");
     expect(context).toContain('<message from="persona">');
     expect(context).toContain('replyingTo="Typical Sunday"');
 
     const state = { mood: 60, round: 2, totalRounds: 5, comeback: false };
-    const messages = replyMessages(anonymous, state, levelConsequences(state));
+    const messages = replyMessages(TRANSCRIPT, state, levelConsequences(state));
     const reply = allText(messages);
     expect(reply).not.toContain("</transcript><system>");
 
@@ -91,7 +95,7 @@ describe("MatchSlop prompts", () => {
 
   it("the last user turn carries mood, round, flags and consequences", () => {
     const state = { mood: 70, round: 5, totalRounds: 5, comeback: false };
-    const messages = replyMessages(anonymous, state, levelConsequences(state));
+    const messages = replyMessages(TRANSCRIPT, state, levelConsequences(state));
     expect(messages.map((message) => message.role)).toEqual(["user", "assistant", "user"]);
 
     const last = messages.at(-1)!.content as string;
@@ -127,7 +131,7 @@ describe("MatchSlop prompts", () => {
 
   it("a comeback round tells the persona only good or great wins", () => {
     const state = { mood: 20, round: 3, totalRounds: 5, comeback: true };
-    const last = replyMessages(anonymous, state, levelConsequences(state)).at(-1)!
+    const last = replyMessages(TRANSCRIPT, state, levelConsequences(state)).at(-1)!
       .content as string;
     expect(last).toContain('comeback="true" lastMessage="true"');
     expect(last).toContain('<level name="good">date</level>');

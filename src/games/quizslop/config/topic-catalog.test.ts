@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vite-plus/test";
-import { MIN_CATALOG_CATEGORIES, MIN_CATALOG_TOPICS } from "../game-constants";
 import {
   collectApprovalFailures,
   collectStructuralFailures,
@@ -7,19 +6,9 @@ import {
 import { QUIZSLOP_TOPIC_CATALOG } from "./topic-catalog";
 
 describe("QuizSlop reviewed catalog", () => {
-  test("passes every structural check", async () => {
+  test("passes the structural checks including launch minimums", async () => {
     const failures = await collectStructuralFailures(QUIZSLOP_TOPIC_CATALOG);
     expect(failures).toEqual([]);
-  });
-
-  test("meets the launch minimums", () => {
-    expect(QUIZSLOP_TOPIC_CATALOG.length).toBeGreaterThanOrEqual(MIN_CATALOG_TOPICS);
-    const categories = new Set(
-      QUIZSLOP_TOPIC_CATALOG.filter((topic) => !topic.retired)
-        .map((topic) => topic.category)
-        .filter((category) => category !== "OTHER"),
-    );
-    expect(categories.size).toBeGreaterThanOrEqual(MIN_CATALOG_CATEGORIES);
   });
 
   test("content carries named human approval, so the gate passes", () => {

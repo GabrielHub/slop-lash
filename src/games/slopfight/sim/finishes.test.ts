@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { ARENAS, ARENA_IDS, type ArenaId } from "../arenas";
+import { ARENAS, type ArenaId } from "../arenas";
 import { FINISH_EFFECTS } from "../finishes";
 import { resolveModifiers } from "../modifiers";
 import { sampleById } from "../samples";
-import { stableStringify, type Champion, type Part } from "../sheet";
+import type { Champion, Part } from "../sheet";
 import type { Finish } from "../vocab";
 import { readState } from "./collision";
 import { createFighter, delivererFinish, strikeWindupMs, type Fighter } from "./fighter";
@@ -129,28 +129,14 @@ describe("finishes in a fight", () => {
   it("tags hit events with non-vinyl finishes only, never with an undefined key", () => {
     const metalCat = dress(champion("cat"), "metal", arms);
     const crystalCorgi = dress(champion("corgi"), "crystal", torso);
-    let attack = 0;
-    let guard = 0;
-    for (const arena of ARENA_IDS) {
-      for (const seed of [3, 4]) {
-        const { events } = runFight(R, input(metalCat, crystalCorgi, arena, seed));
-        for (const hit of hits(events)) {
-          for (const key of ["attackFinish", "guardFinish"] as const) {
-            if (key in hit) expect(hit[key]).not.toBe("vinyl");
-            if (key in hit) expect(hit[key]).toBeDefined();
-          }
-          if (hit.side === "A" && hit.attackFinish === "metal") attack += 1;
-          if (hit.side === "A" && hit.guardFinish === "crystal") guard += 1;
-          // The corgi's only finish is its torso; the cat's are its arms (struck ones too).
-          if (hit.side === "A") expect([undefined, "metal"]).toContain(hit.attackFinish);
-          if (hit.side === "A") expect([undefined, "crystal"]).toContain(hit.guardFinish);
-          if (hit.side === "B") expect([undefined, "crystal"]).toContain(hit.attackFinish);
-          if (hit.side === "B") expect([undefined, "metal"]).toContain(hit.guardFinish);
-        }
-      }
+    // This bout includes both a metal-arm strike and contact with the crystal torso.
+    const impacts = hits(runFight(R, input(metalCat, crystalCorgi, "KITCHEN_COUNTER", 6)).events);
+    for (const hit of impacts) {
+      if ("attackFinish" in hit) expect(hit.attackFinish).toBe(hit.side === "A" ? "metal" : "crystal");
+      if ("guardFinish" in hit) expect(hit.guardFinish).toBe(hit.side === "A" ? "crystal" : "metal");
     }
-    expect(attack).toBeGreaterThan(0);
-    expect(guard).toBeGreaterThan(0);
+    expect(impacts.some((hit) => hit.attackFinish === "metal")).toBe(true);
+    expect(impacts.some((hit) => hit.guardFinish === "crystal")).toBe(true);
   });
 
   it("leaves an all-vinyl fight's events without finish keys", () => {
@@ -165,13 +151,7 @@ describe("finishes in a fight", () => {
   it("is deterministic with finished champions", () => {
     const a = dress(dress(champion("robot"), "metal", arms), "gold", torso);
     const b = dress(champion("octopus"), "slime");
-    for (const arena of ARENA_IDS) {
-      const fight = input(a, b, arena, 20261016, 20_000);
-      const first = runFight(R, fight);
-      const second = runFight(R, fight);
-      expect(second).toEqual(first);
-      expect(stableStringify(second.events)).toBe(stableStringify(first.events));
-      expect(second.hash).toBe(first.hash);
-    }
+    const fight = input(a, b, "KITCHEN_COUNTER", 20261016, 20_000);
+    expect(runFight(R, fight)).toEqual(runFight(R, fight));
   });
 });

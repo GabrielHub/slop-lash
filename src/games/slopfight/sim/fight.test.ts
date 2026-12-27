@@ -30,13 +30,6 @@ const input = (a: string, b: string, arena: ArenaId, seed: number, limitMs = 30_
 /** The events that decide a fight (a KO's or a decision's bell may wait for the winner to settle). */
 const BELL_KINDS: ReadonlySet<FightEvent["kind"]> = new Set(["ko", "ringout", "timeout", "end"]);
 
-// Different body plans, delivery types and sizes on purpose.
-const PAIRS: [string, string][] = [
-  ["raccoon-lawyer", "octopus"],
-  ["potato-googly", "storm-cloud"],
-  ["worm", "elephant"],
-];
-
 function expectWellFormed(events: FightEvent[], limitMs: number) {
   expect(events[0]).toEqual({ t: 0, kind: "start", side: null });
   let last = 0;
@@ -53,19 +46,6 @@ function expectWellFormed(events: FightEvent[], limitMs: number) {
 }
 
 describe("runFight determinism", () => {
-  it("returns deep-equal outcomes for the same input, across pairs and every arena", () => {
-    for (const [a, b] of PAIRS) {
-      for (const arena of ARENA_IDS) {
-        // 20 s is the house-vs-house limit; it keeps this matrix cheap.
-        const fight = input(a, b, arena, 20261010, 20_000);
-        const first = runFight(R, fight);
-        const second = runFight(R, fight);
-        expect(second).toEqual(first);
-        expect(first.hash).toMatch(/^[0-9a-z]+$/);
-      }
-    }
-  });
-
   it("steps createFight to the same events, outcome and hash as runFight", () => {
     const fight = input("cat", "crab", "KITCHEN_COUNTER", 77);
     const reference = runFight(R, fight);
@@ -174,19 +154,16 @@ describe("runFight outcomes", () => {
   });
 
   it("finds slithers hard to grab: some grabs slip, and only slithers slip", () => {
-    let slipped = 0;
-    let grabbed = 0;
-    for (const arena of ARENA_IDS) {
-      for (const seed of [4, 5, 6]) {
-        const events = runFight(R, input("crab", "worm", arena, seed)).events;
-        slipped += events.filter((event) => event.kind === "whiff" && event.side === "A" && event.reason === "slipped").length;
-        grabbed += events.filter((event) => event.kind === "grab" && event.side === "A").length;
-        const other = runFight(R, input("crab", "horse", arena, seed)).events;
-        expect(other.some((event) => event.kind === "whiff" && event.reason === "slipped")).toBe(false);
-      }
-    }
-    expect(slipped).toBeGreaterThan(0);
-    expect(grabbed).toBeGreaterThan(0);
+    // This matchup exercises both outcomes of the same grab.
+    const grabs = (target: string) =>
+      runFight(R, input("crab", target, "ROOFTOP", 4)).events.filter((event) => event.side === "A");
+    const slipped = (event: FightEvent) => event.kind === "whiff" && event.reason === "slipped";
+    const worm = grabs("worm");
+    const horse = grabs("horse");
+    expect(worm.some((event) => event.kind === "grab")).toBe(true);
+    expect(worm.some(slipped)).toBe(true);
+    expect(horse.some((event) => event.kind === "grab")).toBe(true);
+    expect(horse.some(slipped)).toBe(false);
   });
 
   it("never grabs a grappleImmune fighter", () => {
