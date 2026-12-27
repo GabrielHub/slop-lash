@@ -8,6 +8,9 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   OrthographicCamera,
+  PerspectiveCamera,
+  Fog,
+  PCFShadowMap,
   PlaneGeometry,
   RingGeometry,
   Scene,
@@ -19,17 +22,16 @@ import {
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { assetUrl } from "@/lib/asset-url";
-import { course, type Point, type Rig } from "../rig";
+import { CLEARANCE, HOIST, course, type Point, type Rig } from "../rig";
 
-// The camera projects the 10 x 7 deck onto the 1000 x 560 simulation.
-// Matching the SVG viewBox keeps badge locations and the fallback identical.
+import { SETTLE_MS } from "../constants";
 const xOf = (x: number) => (x - 500) / 100;
 const zOf = (y: number) => (y - 280) / 80;
 const tau = 2 * Math.PI;
 
 function water() {
   const sea = new Mesh(
-    new PlaneGeometry(19, 15),
+    new PlaneGeometry(28, 27),
     new ShaderMaterial({
       uniforms: { time: { value: 0 } },
       vertexShader: `
@@ -47,10 +49,11 @@ function water() {
         float rim = max(abs(p.x)-5.23,abs(p.y)-3.7);
         float tide = sin(p.x*4.+sin(p.y*5.)+time*1.5);
         float ripples = sin(p.y*24.+2.*tide+time*1.8) + cos(4.*p.x-3.*p.y+time*2.);
-        vec3 col = mix(vec3(.04,.48,.62),vec3(.08,.79,.8),.46+.21*ripples);
+        vec3 col = mix(vec3(.02,.31,.54),vec3(.07,.78,.81),.44+.13*ripples+.08*tide);
         col *= mix(.61,1.,smoothstep(.0,.35,rim));
         col += vec3(.32,.22,.16)*smoothstep(1.7,1.93,ripples);
         col += vec3(.46,.32,.24)*(1.-smoothstep(.02,.065,abs(rim-.145-tide*.036)));
+        col=mix(col,vec3(.59,.85,.93),.32*smoothstep(4.,11.,p.y));
         gl_FragColor=vec4(col,1.);
       }
     `,
@@ -75,51 +78,67 @@ function clearMeshes(scene: Object3D) {
 
 function winchLine(anchor: Point, color: string, mine: boolean) {
   const line = new Group();
-  // Lay two short lengths over a moving midpoint to model slack. Both
-  // sleeves meet the spool and the carrier at the actual attachment points.
-  const mesh = new CylinderGeometry(mine ? 0.077 : 0.055, mine ? 0.077 : 0.055, 1, 9, 1, true);
-  const paint = new MeshStandardMaterial({ color, roughness: 0.73 });
-  const left = new Mesh(mesh, paint);
-  const right = left.clone();
-  const start = new Vector3(xOf(anchor.x), 0.32, zOf(anchor.y));
+  const start = new Vector3(xOf(anchor.x), 1.36, zOf(anchor.y));
   const end = new Vector3(),
-    mid = new Vector3(),
-    delta = new Vector3();
-  const axis = new Vector3(0, 1, 0);
-  for (const cable of [left, right]) {
-    cable.castShadow = true;
-    line.add(cable);
-  }
-  function span(part: Mesh, a: Vector3, b: Vector3) {
-    part.position.lerpVectors(a, b, 0.5);
-    delta.subVectors(b, a);
-    part.scale.y = delta.length() + 0.014;
-    part.quaternion.setFromUnitVectors(axis, delta.normalize());
-  }
+    axis = new Vector3(0, 1, 0);
+  const across = new Vector3(),
+    tangent = new Vector3(),
+    normal = new Vector3();
+  // Bend one reusable cylinder around the sagging centerline. Each cross
+  // section is perpendicular to the local tangent, including the ferrule.
+  const mesh = new CylinderGeometry(1, 1, 1, 8, 16, true);
+  const { position, normal: normals } = mesh.attributes;
+  const paint = new MeshStandardMaterial({ color, roughness: 0.52 });
+  const cable = new Mesh(mesh, paint);
+  cable.frustumCulled = false;
+  cable.castShadow = true;
   const marker = new Mesh(
-    new CylinderGeometry(0.093, 0.093, 0.18, 8),
+    new CylinderGeometry(0.082, 0.099, 0.21, 8),
     new MeshStandardMaterial({ color: 0x1a3045 }),
   );
-  line.add(marker);
+  line.add(cable, marker);
+  let slack = 0.55,
+    last = 0;
   return {
     line,
     update(cargo: Vector3, power: number, t: number) {
+      const dt = Math.max(0, t - last);
+      last = t;
+      slack += ((power ? 0.053 : 0.66) - slack) * (t ? Math.min(1, dt * 12) : 1);
       end.copy(cargo);
-      end.y += 0.12;
-      mid.lerpVectors(start, end, 0.5);
-      mid.y = power > 0 ? 0.32 : power < 0 ? 0.076 : 0.14;
-      mid.z += (power < 0 ? 0.44 : power === 0 ? 0.16 : 0) * Math.min(1, start.distanceTo(end) / 3);
-      span(left, start, mid);
-      span(right, mid, end);
+      end.y += 0.127;
+      across.subVectors(end, start).cross(axis).normalize();
+      const sag = slack * Math.min(1, start.distanceTo(end) / 4, (start.y + end.y) * 0.34);
+      const radius = mine || power ? 0.065 : 0.049;
       const phase = power ? (((power < 0 ? t : -t) % 1) + 1) % 1 : 0.23;
-      const segment = phase < 0.5 ? left : right;
-      marker.position.lerpVectors(
-        phase < 0.5 ? start : mid,
-        phase < 0.5 ? mid : end,
-        (phase * 2) % 1,
-      );
-      marker.quaternion.copy(segment.quaternion);
-      paint.emissive.set(color).multiplyScalar(power ? 0.33 : 0);
+      for (let j = 0; j <= 16; j++) {
+        const s = j / 16;
+        const dip = 4 * s * (1 - s);
+        tangent.subVectors(end, start);
+        tangent.y -= 4 * (1 - 2 * s) * sag;
+        tangent.normalize();
+        normal.crossVectors(tangent, across);
+        for (let i = 0; i <= 8; i++) {
+          const u = Math.sin((i * tau) / 8),
+            v = Math.cos((i * tau) / 8);
+          const x = u * across.x + v * normal.x,
+            y = v * normal.y,
+            z = u * across.z + v * normal.z;
+          const k = j * 9 + i;
+          position.setXYZ(
+            k,
+            start.x + (end.x - start.x) * s + x * radius,
+            start.y + (end.y - start.y) * s - sag * dip + y * radius,
+            start.z + (end.z - start.z) * s + z * radius,
+          );
+          normals.setXYZ(k, x, y, z);
+        }
+        if (j === Math.round(phase * 16)) marker.quaternion.setFromUnitVectors(axis, tangent);
+      }
+      position.needsUpdate = normals.needsUpdate = true;
+      marker.position.lerpVectors(start, end, phase);
+      marker.position.y -= 4 * phase * (1 - phase) * sag;
+      paint.emissive.set(color).multiplyScalar(power ? 0.32 : 0);
     },
   };
 }
@@ -147,11 +166,20 @@ export async function harbor(
   const scene = new Scene();
   const width = compact ? 11.72 : 13.6;
   const height = compact ? 6.84 : 7.65;
-  const camera = new OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 55);
-  camera.position.set(0, 16, 12);
-  camera.lookAt(0, 0, 0);
-  const light = new DirectionalLight(0xfff5de, 2.12);
-  light.position.set(-4, 9, 3);
+  renderer.shadowMap.type = PCFShadowMap;
+  const camera = compact
+    ? new OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 55)
+    : new PerspectiveCamera(28.2, width / height, 0.1, 55);
+  if (compact) camera.position.set(0, 16, 12);
+  else {
+    camera.position.set(0, 10.6, 13.4);
+    scene.fog = new Fog(0xb9e9f7, 19, 28);
+  }
+  if (compact) camera.zoom = 0.89;
+  camera.lookAt(0, compact ? 0.78 : 0.22, 0);
+  camera.updateProjectionMatrix();
+  const light = new DirectionalLight(0xffedcc, 2.14);
+  light.position.set(-4, 8, -3);
   light.castShadow = !compact;
   Object.assign(light.shadow.camera, {
     left: -7,
@@ -164,12 +192,14 @@ export async function harbor(
   light.shadow.mapSize.set(1536, 1536);
   light.shadow.normalBias = 0.015;
   light.shadow.bias = -0.00025;
-  scene.add(light, new HemisphereLight(0xfffaff, 0xffd3bf, 1.82));
+  const fill = new DirectionalLight(0xfff3dc, 1.17);
+  fill.position.set(3, 3, 6);
+  scene.add(fill, light, new HemisphereLight(0xcdefff, 0xffbb8c, 1.38));
   const sea = water();
   scene.add(sea);
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.74 });
   function model(name: string, x = 0, y = 0, z = 0) {
-    const node = assets.getObjectByName(name) as Mesh;
+    const node = assets.getObjectByName("Prop_" + name) as Mesh;
     const mesh = new Mesh(node.geometry, material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -178,6 +208,7 @@ export async function harbor(
     return mesh;
   }
   model("Dock");
+  if (!compact) model("Quay", 0, -0.42, -7.6).castShadow = false;
   const tug = model("Launch", 6, -0.39, 0.45);
   tug.rotation.y = -0.28;
   model("Freight", -6.14, -0.27, 0.65);
@@ -205,6 +236,9 @@ export async function harbor(
   disc(0.0, 0.83, 0.002, "#0d9976");
   disc(0.86, 0.965, 0.003, "#84ff84");
   const sonar = disc(0.98, 1.02, 0.005, "#e1ff70");
+  const progress = disc(1.02, 1.175, 0.008, "#fff9bd");
+  const groundMark = disc(0.41, 0.47, 0.011, "#182b3a");
+  scene.add(groundMark);
   for (const [x, z, angle, w] of [
     [-0.19, 0.096, Math.PI / 4, 0.48],
     [0.135, -0.037, -Math.PI / 4, 0.851],
@@ -218,23 +252,24 @@ export async function harbor(
   const lines = anchors.map((a, i) => {
     const x = xOf(a.x),
       z = zOf(a.y);
-    model("Winch", x, 0, z);
+    model("Tower", x, 0, z);
+    model("Winch", x, 1.035, z);
     const hub = new Mesh(
       new CylinderGeometry(0.322, 0.322, 0.045, 24),
       new MeshStandardMaterial({ color: colors[i] }),
     );
-    hub.position.set(x, 0.484, z);
+    hub.position.set(x, 1.515, z);
     scene.add(hub);
     const cable = winchLine(a, colors[i], seat === i);
     scene.add(cable.line);
-    return cable;
+    return { cable, hub };
   });
   const carrier = model("Carrier");
   const cargo = model(["Duck", "Cake", "Ufo"][round - 1]);
   // Keep the face visible from the elevated TV camera. Pivot the toy
   // around its center so the base stays on the sling when it rocks.
   const pivot = new Group();
-  const tilt = round === 1 ? -0.66 : round === 3 ? -0.44 : -0.09;
+  const tilt = round === 1 ? -0.43 : round === 3 ? -0.28 : -0.06;
   cargo.position.y = -0.38;
   pivot.add(cargo);
   scene.add(pivot);
@@ -263,6 +298,8 @@ export async function harbor(
     },
     { once: true },
   );
+  const projected = new Vector3();
+  let labels: SVGElement[] = [];
   return (rig: Rig, t: number) => {
     sea.material.uniforms.time.value = t;
     tug.position.y = -0.39 + 0.036 * Math.sin(t * 2.3);
@@ -274,15 +311,41 @@ export async function harbor(
     const pulse = 1 + 0.028 * Math.sin(t * 5.9);
     sonar.scale.setScalar(pulse);
     const bump = Math.max(0, 1 - (rig.at - rig.lastBump) / 300);
-    const lift = 0.081 + 0.019 * Math.sin(t * 3.1) + Math.sin(bump * Math.PI) * 0.148;
+    const high = rig.height / HOIST;
+    progress.geometry.setDrawRange(0, Math.floor((64 * rig.settled) / SETTLE_MS) * 6);
+    const lift = 0.027 + rig.height / 100 + Math.sin(bump * Math.PI) * 0.16;
     carrier.position.set(xOf(rig.x), lift, zOf(rig.y));
-    shadow.position.set(carrier.position.x + 0.058, 0.011, carrier.position.z + 0.074);
+    shadow.position.set(carrier.position.x, 0.034, carrier.position.z);
+    shadow.scale.setScalar(1 + high * 0.32);
+    shadow.material.opacity = 0.36 - high * 0.19;
+    groundMark.position.set(carrier.position.x, 0.046, carrier.position.z);
+    groundMark.visible = rig.height > 6;
+    groundMark.material.color.set(rig.height >= CLEARANCE ? 0x42faff : 0x263b59);
+    for (const b of bumpers)
+      if ((rig.x - b.x) ** 2 + (rig.y - b.y) ** 2 < b.r * b.r) groundMark.position.y = 0.485;
     pivot.position.copy(carrier.position);
     pivot.position.y += 0.572;
-    pivot.rotation.x = tilt - rig.vy * 0.00047;
-    pivot.rotation.z = -rig.vx * 0.00075 + 0.16 * Math.sin(bump * tau);
+    pivot.rotation.x = tilt - rig.vy * 0.00075 + rig.rise * 0.00031;
+    pivot.rotation.z = -rig.vx * 0.00103 + 0.16 * Math.sin(bump * tau);
     pivot.rotation.y = Math.sin(t * 0.9) * 0.185;
-    lines.forEach((line, i) => line.update(carrier.position, rig.power[i], t));
+    if (!compact && t) {
+      // Move with the sling without turning the crew's control axes.
+      camera.position.x += (carrier.position.x * 0.125 - camera.position.x) * 0.07;
+      camera.position.y += (10.6 - high * 0.44 - camera.position.y) * 0.06;
+      camera.lookAt(camera.position.x * 0.16, 0.22 + high * 0.09, 0.03);
+    }
+    camera.updateMatrixWorld();
+    if (labels.length !== lines.length)
+      labels = Array.from(canvas.parentElement!.querySelectorAll<SVGElement>("[data-spool]"));
+    lines.forEach(({ cable, hub }, i) => {
+      cable.update(carrier.position, rig.power[i], t);
+      projected.copy(hub.position).project(camera);
+      const scale = compact ? 1 : 16.6 / camera.position.distanceTo(hub.position);
+      labels[i]?.setAttribute(
+        "transform",
+        `translate(${500 + projected.x * width * 50} ${280 - projected.y * height * 50}) scale(${scale})`,
+      );
+    });
     renderer.render(scene, camera);
   };
 }

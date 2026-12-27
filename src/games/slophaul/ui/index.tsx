@@ -24,7 +24,11 @@ function StageBoard({ snapshot }: { snapshot: Rig }) {
   return (
     <section className={css.stage}>
       <div className={css.table}>
-        <Field snapshot={snapshot} ids={seats} />
+        <Field
+          snapshot={snapshot}
+          ids={seats}
+          showHints={room.round === 1 || remaining <= HAUL_MS / 1000 - 8}
+        />
         <h2 className={css.manifest}>
           <span>
             {room.round}/{room.totalRounds}
@@ -131,7 +135,11 @@ export const slophaulUi: GameUi = {
   tagline: GAME_META.SLOPHAUL.tagline,
   ambient: "stars",
   tutorial,
-  howTo: ["Hold Pull or Ease out", "Release to brake together", "Settle inside the green ring"],
+  howTo: [
+    "Hold Pull or Ease out",
+    "Work two winches to lift over bumpers",
+    "All let go to land inside the green ring",
+  ],
   Stage: () => <Screen phone={false} />,
   Controller: () => <Screen phone />,
   chrome: ({ room }) => ({ stageRail: room.status === "LOBBY", phoneBar: false }),

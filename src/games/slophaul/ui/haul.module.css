@@ -48,8 +48,8 @@
   display: flex;
   align-items: center;
   position: absolute;
-  top: 2.15%;
-  left: 16%;
+  top: 1.65%;
+  left: 18%;
   height: 4.2cqw;
   background: var(--navy);
   border: 0.21cqw solid #427d8b;
@@ -76,7 +76,7 @@
 
 .status {
   left: auto;
-  right: 16%;
+  right: 18%;
   font-size: 1.85cqw;
   gap: 2cqw;
 }
@@ -215,7 +215,7 @@
   touch-action: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  height: clamp(9rem, 29svh, 17rem);
+  height: clamp(9rem, 36svh, 22rem);
   background: linear-gradient(170deg, #ffffff5c, transparent 49%, #0001), var(--cap);
   color: var(--navy);
   border: 3px solid #091c2b;
@@ -258,9 +258,27 @@
 }
 
 .hint {
-  font-size: clamp(0.95rem, 4.7cqw, 1.2rem);
+  font-size: clamp(0.9rem, 4.5cqw, 1.2rem);
   font-weight: 700;
   line-height: 1.25;
+}
+
+@media (max-height: 490px) and (orientation: landscape) {
+  .preview {
+    display: none;
+  }
+  .pads,
+  .console {
+    width: min(100%, 39rem);
+  }
+  .pad {
+    flex-direction: row;
+    gap: 0.6rem;
+    height: 43svh;
+  }
+  .arrow {
+    width: 18svh;
+  }
 }
 
 .ticket {

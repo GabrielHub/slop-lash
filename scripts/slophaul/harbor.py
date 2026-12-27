@@ -7,7 +7,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(root / "scripts/slopfight/blender"))
-from common import Geo, Vector, export_glb, reset_scene, rot_of
+from common import Geo, export_glb, reset_scene
 
 reset_scene()
 rng = random.Random(12)
@@ -21,6 +21,7 @@ aqua = "#50edf0"
 red = "#f43845"
 
 
+# Prop_ bakes each unassembled model in isolation at its own origin.
 def radial(n, radius, h):
     for i in range(n):
         a = math.tau * i / n
@@ -48,7 +49,7 @@ def face(g, z, distance, width, size):
 
 
 def duck():
-    g = Geo("Duck")
+    g = Geo("Prop_Duck")
     orb(g, (0, .042, .22), (.37, .38, .256), "#ffb502")
     for s in (-1, 1):
         orb(g, (s*.325, -.01, .23), (.106, .235, .128), "#ffe335", (15, 0, 0))
@@ -69,7 +70,7 @@ def duck():
 
 
 def cake():
-    g = Geo("Cake")
+    g = Geo("Prop_Cake")
     for r,z,h,n in [(.424,0,.29,16),(.302,.29,.24,12),(.19,.53,.189,9)]:
         disc(g,z,r,h,"#ff92a8")
         disc(g,z+.028,r+.008,.045,"#fc5078")
@@ -88,7 +89,7 @@ def cake():
 
 
 def ufo():
-    g = Geo("Ufo")
+    g = Geo("Prop_Ufo")
     g.lathe([(0,0),(.19,.01),(.37,.15),(.48,.22),(.48,.278),(.33,.39),(0,.39)], color="#524baa",segs=32)
     disc(g,.167,.399,.051,"#31236a")
     disc(g,.226,.491,.042,aqua)
@@ -108,7 +109,7 @@ def ufo():
 
 
 def dock():
-    g=Geo("Dock")
+    g=Geo("Prop_Dock")
     block(g,(0,0,-.332),(10.44,7.44,.48),steel,.095)
     block(g,(0,0,-.164),(10.52,7.52,.141),ink)
     # Wide planks, scarf joints, nail heads and sun-bleached grain.
@@ -136,8 +137,20 @@ def dock():
             block(g,(x,s*3.72,-.22),(.32,.23,.62),ink,.045)
             block(g,(x,s*3.72,.08),(.24,.17,.06),silver)
     g.build()
+    # Raised steel gantries keep the sling above the red fenders.
+    g=Geo("Prop_Tower")
+    block(g,(0,0,.057),(.988,.988,.226),ink,.07)
+    block(g,(0,0,.173),(.918,.918,.114),gold,.025)
+    disc(g,.225,.33,.711,steel)
+    for s in (-1,1):
+        for side in (-1,1):
+            block(g,(s*.263,side*.263,.615),(.109,.109,.778),silver)
+    for i in range(3):
+        disc(g,.292+i*.218,.354,.109,orange)
+    disc(g,.964,.404,.111,ink)
+    g.build()
     # Hydraulic turntables on the four corner mounts.
-    g=Geo("Winch")
+    g=Geo("Prop_Winch")
     block(g,(0,0,.058),(.894,.894,.222),ink,.107)
     block(g,(0,0,.172),(.882,.882,.105),silver,.051)
     disc(g,.22,.404,.06,ink)
@@ -146,14 +159,14 @@ def dock():
     for p in radial(8,.36,.47):
         g.cyl(.024,.02,p,color=silver,segs=6)
     g.build()
-    g=Geo("Carrier")
+    g=Geo("Prop_Carrier")
     disc(g,.003,.436,.083,ink)
     disc(g,.086,.452,.071,silver)
     disc(g,.157,.421,.039,white)
     for p in radial(16,.398,.196):
         g.cyl(.02,.009,p,color=steel,segs=6)
     g.build()
-    g=Geo("Bumper")
+    g=Geo("Prop_Bumper")
     disc(g,0,1,.22,ink)
     disc(g,.22,.95,.091,white)
     disc(g,.311,.862,.12,red)
@@ -166,7 +179,40 @@ def dock():
 
 
 def harbor():
-    g=Geo("Launch")
+    # A separate quay, stacked containers and lattice jibs across the channel.
+    g=Geo("Prop_Quay")
+    block(g,(0,0,-.07),(21,2.57,.72),"#33577b",.08)
+    block(g,(0,0,.318),(21,2.6,.133),"#89a9bb")
+    for i in range(21):
+        x=i-10
+        block(g,(x,-1.31,.152),(.182,.214,.67),ink)
+        block(g,(x,-1.31,.45),(.182,.214,.075),gold)
+        if abs(x) in (4,5,6):
+            continue
+        for j in range(rng.randint(1,3)):
+            z=.385+.505*j
+            hue=rng.choice(["#e86348","#247990","#35b6a8","#ffb02e","#2e568c"])
+            block(g,(x,.32,z+.25),(.96,1.48,.487),hue)
+            for side in (-1,1):
+                block(g,(x+side*.327,-.436,z+.25),(.035,.035,.411),silver,0)
+    for s in (-1,1):
+        x=5*s
+        block(g,(x,0,.73),(1.47,1.45,.695),steel)
+        for side in (-1,1):
+            g.stick((x+side*.56,-.42,.998),(x+side*.276,-.42,2.398),.086,color=gold)
+        block(g,(x,-.379,2.47),(.913,.922,.506),gold)
+        block(g,(x,-.814,2.509),(.755,.142,.316),"#165071")
+        for z in [2.851,3.21]:
+            block(g,(x,-.369,z),(4.6,.513,.076),orange)
+        for i in range(12):
+            u=x-2.28+i*.38
+            g.stick((u,-.585,2.85+.36*(i%2)),(u+.38,-.585,3.21-.36*(i%2)),.037,color=gold)
+        for offset in [-.09,.09]:
+            g.stick((x-2*s+offset,-.4,2.88),(x-2*s+offset,-.4,1.77),.022,color=ink)
+        block(g,(x-2*s,-.4,1.72),(.36,.42,.21),gold)
+        g.torus(.117,.035,(x-2*s,-.4,1.539),rot=(90,0,0),color=ink)
+    g.build()
+    g=Geo("Prop_Launch")
     # A tiny tug with a two-tone hull, brass horn and rubber fenders.
     orb(g,(0,0,0),(.487,1.02,.298),red)
     orb(g,(0,0,.11),(.497,1.014,.224),ink)
@@ -184,7 +230,7 @@ def harbor():
         for y in (-.46,.17):
             g.torus(.111,.038,(s*.466,y,.238),rot=(0,90,0),color=ink)
     g.build()
-    g=Geo("Freight")
+    g=Geo("Prop_Freight")
     for i,c in enumerate(["#ec533b","#00979b","#1c598a"]):
         y=(i-1)*1.76
         block(g,(0,y,0),(1.108,1.69,.74),c,.045)
@@ -194,7 +240,7 @@ def harbor():
             block(g,(s*.544,y,.361),(.046,1.694,.065),silver,.012)
             block(g,(.0,y+s*.8,.363),(1.045,.064,.065),silver)
     g.build()
-    g=Geo("Float")
+    g=Geo("Prop_Float")
     g.torus(.22,.076,segs=28,color=red)
     for p in radial(4,.22,0):
         g.sphere((.089,.089,.081),p,color=white)
@@ -206,4 +252,4 @@ cake()
 ufo()
 dock()
 harbor()
-export_glb(str(root / "public/models/slophaul/harbor.glb"), bake_ao=False)
+export_glb(str(root / "public/models/slophaul/harbor.glb"))

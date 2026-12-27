@@ -11,11 +11,11 @@ export const { script, timing } = arcadeLesson([
     chapter: "Your winch",
     say: "Hold Pull to move along your arrow. Ease out goes the other way.",
   },
-  { id: "team", say: "Call your moves. Two angled pulls can move the load straight across." },
+  { id: "team", say: "Work two winches together to lift the cargo over red bumpers." },
   {
     id: "brake",
     chapter: "Landing",
-    say: "Release to brake. Let the load settle inside the landing circle.",
+    say: "Everyone let go to brake and lower the cargo into the green ring.",
   },
   { id: "clean", say: "Dodge the bumpers. Quick deliveries and clean runs earn bonus points." },
 ]);

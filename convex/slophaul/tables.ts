@@ -20,6 +20,8 @@ export const slophaulTables = {
       y: v.number(),
       vx: v.number(),
       vy: v.number(),
+      height: v.number(),
+      rise: v.number(),
       power: v.array(v.number()),
       expires: v.array(v.number()),
       bumps: v.number(),

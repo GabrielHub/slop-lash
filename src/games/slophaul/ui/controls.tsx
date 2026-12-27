@@ -24,6 +24,7 @@ function useWinch(enabled: boolean) {
   const [power, setPower] = useState<Power>(0);
   const [failed, setFailed] = useState(false);
   const held = useRef<Power>(0);
+  const pointer = useRef<number | null>(null);
   const repeat = useRef(0);
   const winch = useMutation(api.slophaul.play.winch);
   const gameId = room.id;
@@ -39,6 +40,7 @@ function useWinch(enabled: boolean) {
   // Releasing is never blocked by an outstanding pull. Losing focus, capture
   // or the seat releases too, even if the browser swallows pointerup.
   const release = useCallback(() => {
+    pointer.current = null;
     if (!held.current) return;
     held.current = 0;
     window.clearInterval(repeat.current);
@@ -52,12 +54,13 @@ function useWinch(enabled: boolean) {
   };
   const press = useCallback(
     (next: Power) => {
-      if (!enabled || held.current) return;
+      if (!enabled || held.current === next) return;
+      window.clearInterval(repeat.current);
       held.current = next;
       setPower(next);
       setFailed(false);
       send(next);
-      buzz(18);
+      buzz(next === 1 ? 25 : [12, 24, 12]);
       repeat.current = window.setInterval(() => send(next), HOLD_REFRESH_MS);
     },
     [send, enabled],
@@ -76,7 +79,7 @@ function useWinch(enabled: boolean) {
       release();
     };
   }, [release, enabled, seats.length]);
-  return { power, press, releasePad, failed };
+  return { power, press, releasePad, release, pointer, failed };
 }
 
 function Arrow({ angle }: { angle: number }) {
@@ -103,7 +106,7 @@ export function Controls({ snapshot, syncing }: { snapshot: Rig; syncing: boolea
   const unit = cables(seats.length)[seat];
   const { remaining, expired } = usePhaseCountdown();
   const enabled = !!unit && !syncing && !expired && !snapshot.delivered;
-  const { power, press, releasePad, failed } = useWinch(enabled);
+  const { power, press, releasePad, release, pointer, failed } = useWinch(enabled);
   const direction = unit ? (Math.atan2(unit.y, unit.x) * 180) / Math.PI : 0;
   const label = arrowLabel(direction);
   const opposite = arrowLabel(direction > 0 ? direction - 180 : direction + 180);
@@ -152,15 +155,28 @@ export function Controls({ snapshot, syncing }: { snapshot: Rig; syncing: boolea
               aria-label={`${text} · ${pull ? label : opposite}`}
               aria-pressed={power === value}
               onPointerDown={(event) => {
-                if (!event.isPrimary || event.button !== 0) return;
+                if (!event.isPrimary || event.button !== 0 || pointer.current !== null) return;
+                pointer.current = event.pointerId;
                 event.currentTarget.setPointerCapture(event.pointerId);
                 press(value);
               }}
-              onPointerUp={(event) => {
-                if (event.isPrimary) stop();
+              onPointerMove={(event) => {
+                if (pointer.current !== event.pointerId) return;
+                // Capture follows the original pad. Give the seam a little
+                // hysteresis so a shaky thumb doesn't chatter the winch.
+                const pads = event.currentTarget.parentElement!.getBoundingClientRect();
+                const x = event.clientX - pads.left - pads.width / 2;
+                if (Math.abs(x) > 14) press(x < 0 ? 1 : -1);
               }}
-              onPointerCancel={stop}
-              onLostPointerCapture={stop}
+              onPointerUp={(event) => {
+                if (pointer.current === event.pointerId) release();
+              }}
+              onPointerCancel={(event) => {
+                if (pointer.current === event.pointerId) release();
+              }}
+              onLostPointerCapture={(event) => {
+                if (pointer.current === event.pointerId) release();
+              }}
               onContextMenu={(event) => event.preventDefault()}
               onKeyDown={(event) => {
                 if (event.key === " " || event.key === "Enter") {
@@ -188,7 +204,9 @@ export function Controls({ snapshot, syncing }: { snapshot: Rig; syncing: boolea
           );
         })}
       </div>
-      <p className={css.hint}>{power ? "Release to brake" : "Hold to move · Release to brake"}</p>
+      <p className={css.hint}>
+        {power ? "Slide to switch · Let go to land" : "Two winches lift · Let go to land"}
+      </p>
     </section>
   );
 }

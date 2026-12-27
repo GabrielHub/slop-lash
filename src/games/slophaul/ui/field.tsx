@@ -3,7 +3,8 @@ import { useRoom, usePlayers } from "@/room/context";
 import { playSound } from "@/lib/sounds";
 import { buzz, useReducedAfterMount, useStageFx } from "@/room/moment";
 import { HAUL_MS, MIN_PLAYERS, SETTLE_MS } from "../constants";
-import { advanceRig, cables, course, type Point, type Rig } from "../rig";
+import { guide } from "../guide";
+import { advanceRig, cables, CLEARANCE, course, type Point, type Rig } from "../rig";
 import { Cargo } from "./cargo";
 import { Dock } from "./dock";
 import css from "./haul.module.css";
@@ -27,8 +28,9 @@ function Cable({
   const { x, y } = anchor;
   const power = rig.power[index] ?? 0;
   const lift = power > 0 ? 0 : power < 0 ? 94 : 28;
-  const bendY = Math.min(556, (y + rig.y) / 2 + lift);
-  const path = `M${x} ${y} Q${(x + rig.x) / 2} ${bendY} ${rig.x} ${rig.y}`;
+  const endY = rig.y - rig.height * 0.7;
+  const bendY = Math.min(556, (y + endY) / 2 + lift);
+  const path = `M${x} ${y} Q${(x + rig.x) / 2} ${bendY} ${rig.x} ${endY}`;
   const width = power || mine ? 11 : 8;
   return (
     <g opacity={compact && !mine ? 0.48 : 1}>
@@ -78,6 +80,7 @@ const Winch = memo(function Winch({
   compact,
   mine,
   modeled,
+  requested,
 }: Point & {
   index: number;
   name: string;
@@ -86,14 +89,17 @@ const Winch = memo(function Winch({
   compact: boolean;
   mine: boolean;
   modeled: boolean;
+  requested?: number;
 }) {
   const color = colors[index];
   const label = shortName(name);
-  const side = Math.sign(x);
+  const side = Math.sign(x - 500);
+  const action = away ? "AWAY" : power > 0 ? "PULLING" : power < 0 ? "EASING" : "BRAKED";
   return (
-    <g transform={`translate(${x} ${y})`}>
+    <>
       <g
-        transform={modeled ? "translate(0 -30) scale(1 .83)" : compact ? "scale(1.22)" : undefined}
+        data-spool={modeled ? index : undefined}
+        transform={modeled ? undefined : `translate(${x} ${y}) scale(${compact ? 1.22 : 1})`}
       >
         {!modeled && (
           <>
@@ -122,6 +128,7 @@ const Winch = memo(function Winch({
             <circle cy="-3" r="36" fill={ink} />
           </>
         )}
+        {modeled && <circle r="32" fill={color} stroke={ink} strokeWidth="3" />}
         <g className={power > 0 ? css.wind : power < 0 ? css.unwind : undefined}>
           <circle r="36" stroke={color} strokeWidth="6" fill="none" strokeDasharray="9.425" />
         </g>
@@ -146,45 +153,33 @@ const Winch = memo(function Winch({
         </text>
       </g>
       {!compact && (
-        <g transform={`translate(${side * 58} ${y > 300 ? -74 : 74})`}>
+        <g
+          transform={`translate(${500 + side * (y > 280 ? 520 : 586)} ${!modeled ? (y > 280 ? 456 : y + 100) : y === 280 ? 75 : y < 280 ? 65 : 605})`}
+        >
           <rect
-            x="-73"
-            y="-21"
-            width="146"
-            height="42"
-            rx="11"
+            x="-76"
+            y="-30"
+            width="152"
+            height="61"
+            rx="12"
             fill={ink}
             stroke={color}
-            strokeWidth="3"
+            strokeWidth={requested ? 5 : 2}
           />
           <text
-            y="8"
-            fontSize={Math.min(23, 132 / Array.from(label).length)}
-            fontWeight="850"
+            y="-4"
+            fontSize={Math.min(24, 137 / Array.from(label).length)}
+            fontWeight="900"
             fill="#fffdf4"
           >
             {label}
           </text>
-          {(away || power !== 0) && (
-            <g transform={`translate(0 ${y > 300 ? -34 : 34})`}>
-              <rect
-                x="-45"
-                y="-15"
-                width="90"
-                height="30"
-                rx="6"
-                fill={away ? "#ffd554" : color}
-                stroke={ink}
-                strokeWidth="3"
-              />
-              <text y="7" fontSize="18" fontWeight="950" fill={ink}>
-                {away ? "AWAY" : power > 0 ? "PULL" : "EASE"}
-              </text>
-            </g>
-          )}
+          <text y="21" fontSize="20" fontWeight="950" fill={away ? "#ffd554" : color}>
+            {index + 1} · {action}
+          </text>
         </g>
       )}
-    </g>
+    </>
   );
 });
 
@@ -200,6 +195,8 @@ function usePlayback(snapshot: Rig, phone: boolean) {
   } = useRoom();
   const [frame, setFrame] = useState(snapshot);
   const lastBump = useRef(snapshot.bumps);
+  const lifted = useRef(false);
+  const touching = useRef(false);
   const reduced = useReducedAfterMount();
   const fx = useStageFx();
   const { phaseStartedAt, round, phase } = room;
@@ -209,12 +206,17 @@ function usePlayback(snapshot: Rig, phone: boolean) {
     let handle = 0;
     function update() {
       const elapsed = Date.now() + clockOffsetMs - phaseStartedAt;
-      const { x, y, settled, at } = rig;
+      const { x, y, settled, at, height } = rig;
       const hadPower = rig.power.some(Boolean);
       advanceRig(rig, round, elapsed);
       if (
         !handle ||
-        (at !== rig.at && (hadPower || x !== rig.x || y !== rig.y || settled !== rig.settled))
+        (at !== rig.at &&
+          (hadPower ||
+            x !== rig.x ||
+            y !== rig.y ||
+            height !== rig.height ||
+            settled !== rig.settled))
       ) {
         setFrame({ ...rig, power: [...rig.power] });
       }
@@ -225,8 +227,19 @@ function usePlayback(snapshot: Rig, phone: boolean) {
           if (!reduced) fx.shake("soft");
         }
       }
+      const above = rig.height >= CLEARANCE;
+      if (live && above && !lifted.current) {
+        if (phone) buzz([18, 36, 18]);
+        else playSound("prompt-advance", { gain: 0.5, semitones: 3, pan: rig.x / 500 - 1 });
+      }
+      if (live && rig.settled && !touching.current) {
+        if (phone) buzz(65);
+        else playSound("stamp-slam", { gain: 0.5, semitones: -4, pan: rig.x / 500 - 1 });
+      }
+      lifted.current = above;
+      touching.current = rig.settled > 0;
       lastBump.current = Math.max(lastBump.current, rig.bumps);
-      const moving = hadPower || rig.vx || rig.vy || rig.settled;
+      const moving = hadPower || rig.height || rig.vx || rig.vy || rig.settled;
       if (!rig.delivered && rig.at < HAUL_MS && (moving || at === rig.at)) {
         handle = requestAnimationFrame(update);
       }
@@ -295,10 +308,12 @@ export function Field({
   snapshot,
   seat,
   ids,
+  showHints = false,
 }: {
   snapshot: Rig;
   seat?: number;
   ids: readonly string[];
+  showHints?: boolean;
 }) {
   const {
     view: { room },
@@ -317,6 +332,51 @@ export function Field({
   const anchors = mounts(ids.length);
   const { canvas, loaded } = useHarbor(rig, round, ids.length, seat);
   const bump = rig.at - rig.lastBump;
+  const heading = compact
+    ? []
+    : guide(
+        rig,
+        round,
+        crew.map((p) => !!p?.online),
+      );
+  const hoisted = rig.height >= CLEARANCE;
+  const slack = rig.power.filter(Boolean).length < 2;
+  const brake = !heading.length;
+  // Keep landing timing visible while the crew works out its own route.
+  // On the practice load, reversing both opposite lines is equivalent.
+  const calls = showHints || rig.bumps ? heading : [];
+  const options =
+    round === 1 &&
+    calls.length === 2 &&
+    ids.length === 4 &&
+    calls[0].seat % 2 !== calls[1].seat % 2 &&
+    !rig.power.some(Boolean) &&
+    crew.every((p) => p?.online);
+  const prompts = options
+    ? [...calls, ...calls.map(({ seat, power }) => ({ seat: (seat + 2) % 4, power: -power }))]
+    : calls;
+  const centered = !calls.length || options;
+  const status = rig.delivered
+    ? "Delivered!"
+    : rig.settled
+      ? "Touchdown"
+      : brake
+        ? "Release to land!"
+        : bump < 640
+          ? "Bump!"
+          : canRemoveAway
+            ? "Crew away"
+            : hoisted
+              ? slack
+                ? "Dropping!"
+                : "Lifted"
+              : !slack
+                ? "Lifting…"
+                : !calls.length
+                  ? "Two winches lift over bumpers"
+                  : round === 1 || calls.length === 1
+                    ? "To the ring"
+                    : "Hold two to lift";
   return (
     <div className={css.harbor}>
       <canvas ref={canvas} hidden={!loaded} aria-hidden="true" />
@@ -346,6 +406,7 @@ export function Field({
           <Winch
             key={i}
             modeled={loaded}
+            requested={prompts.find((c) => c.seat === i)?.power}
             index={i}
             {...anchor}
             name={crew[i]?.name ?? "Away"}
@@ -355,7 +416,7 @@ export function Field({
             mine={seat === i}
           />
         ))}
-        {close && (
+        {close && !loaded && (
           <g transform={`translate(${target.x} ${target.y})`}>
             <circle
               r={radius}
@@ -371,18 +432,20 @@ export function Field({
         {!loaded && (
           <g transform={`translate(${rig.x} ${rig.y})`}>
             <ellipse cx="12" cy="23" rx="45" ry="32" fill="#322236" opacity=".3" />
-            <circle cy="5" r="43" stroke={ink} strokeWidth="4" fill="#345169" />
-            <circle r="43" stroke={ink} strokeWidth="4" fill="#eef1dd" />
-            <circle
-              r="42"
-              stroke="#687f88"
-              opacity=".54"
-              fill="none"
-              strokeWidth="3"
-              strokeDasharray="7 9"
-            />
-            <g transform={`translate(0 -7) rotate(${rig.vx * 0.045})`}>
-              <Goods round={round} />
+            <g transform={`translate(0 ${-rig.height * 0.7})`}>
+              <circle cy="5" r="43" stroke={ink} strokeWidth="4" fill="#345169" />
+              <circle r="43" stroke={ink} strokeWidth="4" fill="#eef1dd" />
+              <circle
+                r="42"
+                stroke="#687f88"
+                opacity=".54"
+                fill="none"
+                strokeWidth="3"
+                strokeDasharray="7 9"
+              />
+              <g transform={`translate(0 -7) rotate(${rig.vx * 0.045})`}>
+                <Goods round={round} />
+              </g>
             </g>
             {bump >= 0 && bump < 300 && (
               <circle
@@ -396,28 +459,50 @@ export function Field({
           </g>
         )}
         {!compact && (
-          <g transform="translate(500 625)">
+          <g transform="translate(500 617)">
             <rect
-              x="-219"
-              y="-25"
-              width="438"
-              height="50"
-              rx="12"
+              x={options ? -335 : -279}
+              y="-32"
+              width={options ? 670 : 558}
+              height="64"
+              rx="15"
               fill={ink}
-              stroke={close ? "#c9ff80" : "#458499"}
+              stroke={brake || hoisted ? "#c9ff80" : "#65a0b8"}
               strokeWidth="3"
             />
-            <text y="9" fill={close ? "#c9ff80" : "#fff8d7"} fontSize="25" fontWeight="850">
-              {rig.delivered
-                ? "Delivered!"
-                : close
-                  ? "Release to brake!"
-                  : bump < 850
-                    ? "Bump! Watch the edges"
-                    : canRemoveAway
-                      ? "Host can remove away players"
-                      : "Land inside the green ring"}
+            <text
+              x={centered ? 0 : -151}
+              y="9"
+              fill={brake || hoisted ? "#c9ff80" : "#fff8d7"}
+              fontSize={brake ? 34 : 27}
+              fontWeight="950"
+            >
+              {options ? "or" : status}
             </text>
+            {!brake &&
+              prompts.map(({ seat: i, power }, j) => {
+                const working = rig.power[i] === power;
+                const x = options
+                  ? [-250, -95, 95, 250][j]
+                  : 115 + (j - (calls.length - 1) / 2) * 157;
+                return (
+                  <g key={i} transform={`translate(${x} 0)`}>
+                    <rect
+                      x="-73"
+                      y="-22"
+                      rx="9"
+                      width="146"
+                      height="44"
+                      stroke={colors[i]}
+                      strokeWidth="3"
+                      fill={working ? colors[i] : ink}
+                    />
+                    <text y="9" fontSize="25" fill={working ? ink : colors[i]} fontWeight="950">
+                      {i + 1} {power > 0 ? "PULL" : "EASE"}
+                    </text>
+                  </g>
+                );
+              })}
           </g>
         )}
       </svg>
