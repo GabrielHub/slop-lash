@@ -100,16 +100,17 @@ function useNarrator(capability: string | null, enabled: boolean, canSpeak: bool
     return requests.current;
   }, []);
 
-  // Muted, a line would be written, voiced and downloaded for nobody.
-  const ready = enabled && audioStatus === "ready" && !muted;
+  const ready = enabled && audioStatus === "ready";
   const narrate = useCallback(
     (cue: NarrationCue) => {
-      if (!ready || !canSpeak || !capability || !cue.fallbackText.trim()) return;
+      // Muted, a line would be written, voiced and downloaded for nobody. `ready`
+      // ignores the mute, so the phases passed meanwhile are not announced later.
+      if (!ready || muted || !canSpeak || !capability || !cue.fallbackText.trim()) return;
       const dropped = queue().enqueue({ capability, cue, generation: generation.current });
       if (dropped)
         console.warn(`[narrator] dropped stale queued ${dropped.cue.eventType} narration`);
     },
-    [ready, canSpeak, capability, queue],
+    [ready, muted, canSpeak, capability, queue],
   );
 
   const status = narratorStatus({ enabled, audioStatus, speaking, generating, error });
