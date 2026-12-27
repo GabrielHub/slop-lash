@@ -55,7 +55,8 @@ class FakeStereoPannerNode extends FakeAudioNode {
   pan = new FakeAudioParam();
 }
 
-let resumeSucceeds = true;
+/** What `resume()` does: browsers leave a blocked one pending; settling without starting is handled too. */
+let resumeMode: "starts" | "settles-blocked" | "stays-pending" = "starts";
 const contexts: FakeAudioContext[] = [];
 
 class FakeAudioContext {
@@ -102,7 +103,8 @@ class FakeAudioContext {
   }
 
   async resume(): Promise<void> {
-    if (!resumeSucceeds) return;
+    if (resumeMode === "stays-pending") return new Promise(() => {});
+    if (resumeMode === "settles-blocked") return;
     this.state = "running";
     this.stateListeners.forEach((listener) => listener());
   }
@@ -111,11 +113,7 @@ class FakeAudioContext {
 function installBrowser({ reducedMotion = false }: { reducedMotion?: boolean } = {}) {
   const storage = new MemoryStorage();
   const matchMedia = vi.fn(() => ({ matches: reducedMotion }));
-  const windowStub = {
-    addEventListener: vi.fn(),
-    matchMedia,
-    removeEventListener: vi.fn(),
-  };
+  const windowStub = Object.assign(new EventTarget(), { matchMedia });
   const fetchMock = vi.fn(async () => ({
     arrayBuffer: async () => new ArrayBuffer(8),
     ok: true,
@@ -139,7 +137,7 @@ const fetchedUrls = (fetchMock: { mock: { calls: unknown[][] } }) =>
 
 beforeEach(() => {
   contexts.length = 0;
-  resumeSucceeds = true;
+  resumeMode = "starts";
   vi.resetModules();
 });
 
@@ -160,48 +158,70 @@ describe("shared audio runtime", () => {
 
   test("reports when browser autoplay still needs a user interaction", async () => {
     installBrowser();
-    resumeSucceeds = false;
+    resumeMode = "settles-blocked";
     const { activateAudio, getAudioStatus } = await import("./sounds");
 
     await expect(activateAudio()).resolves.toBe(false);
     expect(getAudioStatus()).toBe("blocked");
   });
 
-  test("keeps the first-interaction unlock armed after a rejected gesture", async () => {
-    const { windowStub } = installBrowser();
-    resumeSucceeds = false;
-    const { listenForAudioUnlock } = await import("./sounds");
-    const release = listenForAudioUnlock();
-    const pointerHandler = windowStub.addEventListener.mock.calls.find(
-      ([type]) => type === "pointerdown",
-    )?.[1];
+  test.each(["pointerup", "click", "keydown"])(
+    "a %s starts audio inside the gesture and downloads nothing",
+    async (type) => {
+      const { fetchMock, windowStub } = installBrowser();
+      const { getAudioStatus, listenForAudioUnlock } = await import("./sounds");
+      const release = listenForAudioUnlock();
 
-    expect(pointerHandler).toBeTypeOf("function");
-    (pointerHandler as () => void)();
-    await vi.waitFor(() => {
-      expect(
-        windowStub.addEventListener.mock.calls.filter(([type]) => type === "pointerdown"),
-      ).toHaveLength(2);
-    });
+      windowStub.dispatchEvent(new Event(type));
+      // iOS only honours a resume() made before the handler returns.
+      expect(contexts[0]?.state).toBe("running");
+      expect(getAudioStatus()).toBe("ready");
+      expect(fetchMock).not.toHaveBeenCalled();
+      release();
+    },
+  );
+
+  test("a gesture still unlocks audio after a resume that never settled", async () => {
+    const { windowStub } = installBrowser();
+    resumeMode = "stays-pending";
+    const { getAudioStatus, listenForAudioUnlock, playSound } = await import("./sounds");
+    const release = listenForAudioUnlock();
+
+    playSound("player-join");
+    windowStub.dispatchEvent(new Event("keydown"));
+    expect(getAudioStatus()).toBe("blocked");
+
+    resumeMode = "starts";
+    windowStub.dispatchEvent(new Event("pointerup"));
+    expect(getAudioStatus()).toBe("ready");
     release();
   });
 
-  test("unlocking audio starts it inside the gesture and downloads nothing", async () => {
-    const { fetchMock, windowStub } = installBrowser();
-    const { getAudioStatus, listenForAudioUnlock } = await import("./sounds");
-    const release = listenForAudioUnlock();
-    const resume = vi.spyOn(FakeAudioContext.prototype, "resume");
-    const pointerHandler = windowStub.addEventListener.mock.calls.find(
-      ([type]) => type === "pointerdown",
-    )?.[1] as () => void;
+  test("a released unlock listener ignores later gestures", async () => {
+    const { windowStub } = installBrowser();
+    const { listenForAudioUnlock } = await import("./sounds");
+    listenForAudioUnlock()();
+    windowStub.dispatchEvent(new Event("pointerup"));
+    expect(contexts).toHaveLength(0);
+  });
 
-    pointerHandler();
-    // iOS only honours a resume() made before the handler returns.
-    expect(resume).toHaveBeenCalledOnce();
-    await vi.waitFor(() => expect(getAudioStatus()).toBe("ready"));
-    expect(fetchMock).not.toHaveBeenCalled();
-    resume.mockRestore();
-    release();
+  test("a sound asked for while blocked is dropped, not played at the unlock", async () => {
+    installBrowser();
+    vi.useFakeTimers();
+    try {
+      resumeMode = "stays-pending";
+      const { activateAudio, playSoundAndWait } = await import("./sounds");
+      const early = playSoundAndWait("player-join");
+      await vi.advanceTimersByTimeAsync(1000);
+      await expect(early).resolves.toBe(false);
+
+      resumeMode = "starts";
+      await expect(activateAudio()).resolves.toBe(true);
+      expect(contexts[0]!.sources).toHaveLength(0);
+      await expect(playSoundAndWait("submitted")).resolves.toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("a stage warms the shared set once, without starting audio", async () => {

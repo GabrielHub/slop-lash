@@ -118,6 +118,9 @@ const FADE_OUT_S = 0.02;
 const BANK_FADE_IN_S = 0.001;
 const BANK_FADE_OUT_S = 0.005;
 
+/** How long to wait for a `resume()`: a real gesture needs far less, a blocked one never ends. */
+const RESUME_WAIT_MS = 1000;
+
 // --- Web Audio API state ---
 let audioContext: AudioContext | null = null;
 let masterGain: GainNode | null = null;
@@ -132,7 +135,6 @@ const bufferCache = new Map<string, AudioBuffer>();
 const inflightBufferLoads = new Map<string, Promise<AudioBuffer>>();
 const prefetchedBytes = new Map<string, Promise<ArrayBuffer>>();
 const lastPlayAtMs = new Map<string, number>();
-let resumePromise: Promise<void> | null = null;
 let audioStatus: AudioStatus = "idle";
 
 // --- Narrator ducking ---
@@ -424,27 +426,27 @@ function isAudioContextRunning(ctx: AudioContext): boolean {
   return String(ctx.state) === "running";
 }
 
+/**
+ * Asks the browser to start audio. Every call asks again, never sharing an
+ * earlier one: a `resume()` made before any gesture can stay pending for good,
+ * and only one made inside a gesture starts the context. The wait is bounded
+ * so what was asked for while blocked is dropped, not all played at the unlock.
+ */
 async function ensureAudioContextRunning(ctx: AudioContext): Promise<boolean> {
-  if (isAudioContextRunning(ctx)) {
-    setAudioStatus("ready");
-    return true;
-  }
-  if (resumePromise) {
-    await resumePromise;
-    syncAudioContextStatus();
-    return isAudioContextRunning(ctx);
-  }
-
-  resumePromise = ctx
-    .resume()
-    .catch(() => {
-      // Browsers commonly reject resume() until a direct user gesture occurs.
-    })
-    .finally(() => {
-      resumePromise = null;
+  if (!isAudioContextRunning(ctx)) {
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, RESUME_WAIT_MS);
+      void ctx
+        .resume()
+        .catch(() => {
+          // Some browsers reject instead of waiting for a gesture.
+        })
+        .finally(() => {
+          clearTimeout(timer);
+          resolve();
+        });
     });
-
-  await resumePromise;
+  }
   syncAudioContextStatus();
   return isAudioContextRunning(ctx);
 }
@@ -726,49 +728,22 @@ export function createSoundBank<N extends string>(
   };
 }
 
-let audioUnlockConsumerCount = 0;
-let audioUnlockListenersInstalled = false;
+/**
+ * A touch only counts as a gesture once the finger lifts, so `pointerdown` is
+ * too early. `pointerup` also covers a drag (drawing), which makes no click;
+ * Safari may still hold out for a plain tap.
+ */
+const UNLOCK_EVENTS = ["pointerup", "click", "keydown"] as const;
 
-function removeAudioUnlockListeners(): void {
-  if (!audioUnlockListenersInstalled || typeof window === "undefined") return;
-  window.removeEventListener("pointerdown", handleAudioUnlock);
-  window.removeEventListener("keydown", handleAudioUnlock);
-  audioUnlockListenersInstalled = false;
-}
-
-function handleAudioUnlock(): void {
-  removeAudioUnlockListeners();
-  void activateAudio().then((ready) => {
-    // A gesture can still be rejected while a tab is backgrounded. Keep the
-    // one-shot unlock path armed so the next interaction gets another chance.
-    if (!ready && audioUnlockConsumerCount > 0) installAudioUnlockListeners();
-  });
-}
-
-function installAudioUnlockListeners(): void {
-  if (
-    audioUnlockListenersInstalled ||
-    typeof window === "undefined" ||
-    audioStatus === "ready" ||
-    audioStatus === "unsupported"
-  ) {
-    return;
-  }
-  window.addEventListener("pointerdown", handleAudioUnlock);
-  window.addEventListener("keydown", handleAudioUnlock);
-  audioUnlockListenersInstalled = true;
-}
-
-/** Shares one first-interaction unlock listener across every mounted audio control. */
+/**
+ * Tries to start audio on every tap, click or key press until released. It
+ * listens in the capture phase so a handler that stops the event can't hide it.
+ */
 export function listenForAudioUnlock(): () => void {
-  audioUnlockConsumerCount += 1;
-  installAudioUnlockListeners();
-  let released = false;
+  const unlock = () => void activateAudio();
+  for (const type of UNLOCK_EVENTS) window.addEventListener(type, unlock, { capture: true });
   return () => {
-    if (released) return;
-    released = true;
-    audioUnlockConsumerCount = Math.max(0, audioUnlockConsumerCount - 1);
-    if (audioUnlockConsumerCount === 0) removeAudioUnlockListeners();
+    for (const type of UNLOCK_EVENTS) window.removeEventListener(type, unlock, { capture: true });
   };
 }
 
