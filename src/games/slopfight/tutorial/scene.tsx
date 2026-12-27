@@ -2,7 +2,7 @@
 
 import { Sequence, useCues, useTime } from "@/tutorial/clock";
 import type { TutorialScene } from "@/tutorial/spec";
-import type { Cues } from "@/tutorial/timeline";
+import { cuesFor, type Cues } from "@/tutorial/timeline";
 import { sfx, type SfxName } from "@/games/slopfight/audio";
 import { Backdrop, FREDOKA, NIGHT, SceneTokens, SlashWipe, loadFonts } from "./look";
 import { BrawlShot } from "./shots/brawl";
@@ -14,6 +14,7 @@ import { OpenShot } from "./shots/open";
 import { RingOutShot } from "./shots/ringout";
 import { UpgradeShot } from "./shots/upgrade";
 import { OutroShot, WinShot } from "./shots/win";
+import { timing } from "./timing";
 
 // SlopFight's how-to-play, cut as a fight-night pay-per-view promo read
 // dead straight by The Voice. One Sequence per shot, hard cuts inside a
@@ -117,7 +118,7 @@ function Scene() {
 
 /** A sound on a beat, quietly or not. */
 function cue(at: number, name: SfxName, intensity = 0.5) {
-  return { at, play: () => sfx.play(name, { intensity }) };
+  return { at, name, play: () => sfx.play(name, { intensity }) };
 }
 
 function sounds(cues: Cues) {
@@ -190,9 +191,10 @@ function sounds(cues: Cues) {
   return list;
 }
 
+/** Only what the cue list plays; the room's loops belong to its stage (ui/stage-effects.tsx). */
 function preload() {
   loadFonts();
-  sfx.preload();
+  sfx.preload(sounds(cuesFor(timing)).map((sound) => sound.name));
 }
 
 if (typeof window !== "undefined") loadFonts();

@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useConvex } from "convex/react";
 import { api } from "../../convex/_generated/api";
+import { MAX_HEARTBEAT_INTERVAL_MS, REMATCH_WINDOW_MS } from "@/games/core/constants";
 
 const HEARTBEAT_INTERVAL_MS = 5_000;
 /** A seatless screen samples the clock a few times quickly, then now and then. */
@@ -11,6 +12,16 @@ const SPECTATOR_SAMPLE_GAP_MS = 400;
 const SPECTATOR_INTERVAL_MS = 30_000;
 /** Smaller corrections are noise, and each one re-renders the whole room. */
 const CLOCK_OFFSET_THRESHOLD_MS = 50;
+
+/**
+ * How long to wait between heartbeats. Once the server stops watching a
+ * finished room for a rematch, a forgotten tab beats as rarely as it may.
+ */
+export function heartbeatIntervalMs(finishedAt: number | null, serverNow: number): number {
+  return finishedAt !== null && serverNow - finishedAt > REMATCH_WINDOW_MS
+    ? MAX_HEARTBEAT_INTERVAL_MS
+    : HEARTBEAT_INTERVAL_MS;
+}
 
 /** Posts the disconnect straight to Convex so it survives the page unloading. */
 function sendDisconnectBeacon(convexUrl: string, sessionToken: string) {
@@ -31,8 +42,13 @@ function sendDisconnectBeacon(convexUrl: string, sessionToken: string) {
  * `roomId` is the game the capability currently opens: after "Play again" the
  * same capability opens a new game, and the tab beats into it at once.
  * Without a capability (a spectator screen) it only reads the server clock.
+ * `finishedAt` is when that game ended (server ms), null while it has not.
  */
-export function useRoomPresence(capability: string | null, roomId: string | null): number {
+export function useRoomPresence(
+  capability: string | null,
+  roomId: string | null,
+  finishedAt: number | null,
+): number {
   const convex = useConvex();
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const bestRoundTrip = useRef(Number.POSITIVE_INFINITY);
@@ -48,11 +64,19 @@ export function useRoomPresence(capability: string | null, roomId: string | null
     );
   }, []);
 
+  // Read at each beat, so a new cadence never restarts the effect below, which
+  // would disconnect the seat.
+  const currentInterval = useEffectEvent(() =>
+    heartbeatIntervalMs(finishedAt, Date.now() + clockOffsetMs),
+  );
+
   // A spectator (no seat) has no heartbeat; it reads the server clock alone.
   useEffect(() => {
     if (capability || !roomId) return;
     let stopped = false;
     const read = async () => {
+      // Nobody is watching a hidden screen's countdowns.
+      if (document.visibilityState === "hidden") return;
       const sentAt = Date.now();
       try {
         const { serverNow } = await convex.mutation(api.presence.clock, {});
@@ -66,10 +90,13 @@ export function useRoomPresence(capability: string | null, roomId: string | null
       timers.push(window.setTimeout(() => void read(), index * SPECTATOR_SAMPLE_GAP_MS));
     }
     const interval = window.setInterval(() => void read(), SPECTATOR_INTERVAL_MS);
+    const onVisible = () => void read();
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       stopped = true;
       for (const timer of timers) window.clearTimeout(timer);
       window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [capability, roomId, convex, sample]);
 
@@ -78,14 +105,15 @@ export function useRoomPresence(capability: string | null, roomId: string | null
     const tabId = crypto.randomUUID();
     let sessionToken: string | null = null;
     let stopped = false;
+    let timer: number | undefined;
 
-    const beat = async () => {
+    const beat = async (interval: number) => {
       const sentAt = Date.now();
       try {
         const result = await convex.mutation(api.presence.heartbeat, {
           capability,
           tabId,
-          interval: HEARTBEAT_INTERVAL_MS,
+          interval,
         });
         if (stopped) return;
         sessionToken = result.sessionToken;
@@ -96,21 +124,28 @@ export function useRoomPresence(capability: string | null, roomId: string | null
       }
     };
 
+    // The server expires a seat by the interval it was told, so each beat sends
+    // the wait it is about to start.
+    const beatOnSchedule = () => {
+      const interval = currentInterval();
+      timer = window.setTimeout(beatOnSchedule, interval);
+      void beat(interval);
+    };
+
     const leave = () => {
       if (sessionToken) sendDisconnectBeacon(convex.url, sessionToken);
     };
     const onVisible = () => {
-      if (document.visibilityState === "visible") void beat();
+      if (document.visibilityState === "visible") void beat(currentInterval());
     };
 
-    void beat();
-    const interval = window.setInterval(() => void beat(), HEARTBEAT_INTERVAL_MS);
+    beatOnSchedule();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("pagehide", leave);
     window.addEventListener("pageshow", onVisible);
     return () => {
       stopped = true;
-      window.clearInterval(interval);
+      window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pagehide", leave);
       window.removeEventListener("pageshow", onVisible);

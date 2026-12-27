@@ -2,9 +2,6 @@ import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { MOVE_TYPES, NEUTRAL_TRAITS } from "./vocab";
 import {
-  ChampionSchema,
-  ForgeChampionSchema,
-  ForgeResultSchema,
   armCount,
   balanceChampion,
   bodyPlanLabel,
@@ -14,7 +11,6 @@ import {
   forgeResultProblems,
   legCount,
   maxHealth,
-  parsePartialParts,
   rescaleToSum,
   stableStringify,
   validateChampion,
@@ -22,6 +18,12 @@ import {
   type Marking,
   type Part,
 } from "./sheet";
+import {
+  ChampionSchema,
+  ForgeChampionSchema,
+  ForgeResultSchema,
+  parsePartialParts,
+} from "./sheet-schema";
 
 /** A complete, balanced example: what a good forge of "a raccoon lawyer with a briefcase" looks like. */
 const LARRY: Champion = {

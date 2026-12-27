@@ -186,6 +186,39 @@ describe("shared audio runtime", () => {
     release();
   });
 
+  test("unlocking audio starts it inside the gesture and downloads nothing", async () => {
+    const { fetchMock, windowStub } = installBrowser();
+    const { getAudioStatus, listenForAudioUnlock } = await import("./sounds");
+    const release = listenForAudioUnlock();
+    const resume = vi.spyOn(FakeAudioContext.prototype, "resume");
+    const pointerHandler = windowStub.addEventListener.mock.calls.find(
+      ([type]) => type === "pointerdown",
+    )?.[1] as () => void;
+
+    pointerHandler();
+    // iOS only honours a resume() made before the handler returns.
+    expect(resume).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(getAudioStatus()).toBe("ready"));
+    expect(fetchMock).not.toHaveBeenCalled();
+    resume.mockRestore();
+    release();
+  });
+
+  test("a stage warms the shared set once, without starting audio", async () => {
+    const { fetchMock } = installBrowser();
+    const { playSoundAndWait, warmSharedSounds } = await import("./sounds");
+
+    warmSharedSounds();
+    warmSharedSounds();
+    expect(contexts).toHaveLength(0);
+    const urls = fetchedUrls(fetchMock);
+    expect(new Set(urls).size).toBe(urls.length);
+    expect(urls).toContain("/sfx/shared/submitted.mp3");
+
+    await expect(playSoundAndWait("submitted")).resolves.toBe(true);
+    expect(fetchedUrls(fetchMock)).toEqual(urls);
+  });
+
   test("restores and persists versioned audio preferences", async () => {
     const { storage } = installBrowser();
     storage.setItem(
@@ -205,13 +238,13 @@ describe("shared audio runtime", () => {
     });
   });
 
-  test("surfaces asset failures instead of swallowing them", async () => {
+  test("reports a sound that failed to load and fetches it again next time", async () => {
     const { fetchMock } = installBrowser();
     fetchMock.mockRejectedValueOnce(new Error("network down"));
-    const { getAudioIssue, playSoundAndWait } = await import("./sounds");
+    const { playSoundAndWait } = await import("./sounds");
 
     await expect(playSoundAndWait("game-start")).resolves.toBe(false);
-    expect(getAudioIssue()).toBe("network down");
+    await expect(playSoundAndWait("game-start")).resolves.toBe(true);
   });
 
   test("applies per-call pitch, gain, pan and delay", async () => {
@@ -247,13 +280,13 @@ describe("shared audio runtime", () => {
 
   test("a sound bank loads nothing until its game uses it", async () => {
     const { fetchMock } = installBrowser();
-    const { createSoundBank, preloadSounds, playSoundAndWait } = await import("./sounds");
+    const { createSoundBank, playSoundAndWait, warmSharedSounds } = await import("./sounds");
     const bank = createSoundBank("test", {
       hit: { src: "/sfx/test/hit.mp3" },
       bed: { src: "/sfx/test/bed.mp3", loop: { start: 0.1, end: 4.1 } },
     });
 
-    preloadSounds();
+    warmSharedSounds();
     await playSoundAndWait("game-start");
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(fetchedUrls(fetchMock).filter((url) => url.startsWith("/sfx/test/"))).toEqual([]);
@@ -264,6 +297,17 @@ describe("shared audio runtime", () => {
 
     bank.preload();
     expect(fetchedUrls(fetchMock)).toContain("/sfx/test/bed.mp3");
+  });
+
+  test("a bank can preload only the files a caller names", async () => {
+    const { fetchMock } = installBrowser();
+    const { createSoundBank } = await import("./sounds");
+    const bank = createSoundBank("test", {
+      hit: { src: "/sfx/test/hit.mp3" },
+      bed: { src: "/sfx/test/bed.mp3" },
+    });
+    bank.preload(["hit"]);
+    expect(fetchedUrls(fetchMock)).toEqual(["/sfx/test/hit.mp3"]);
   });
 
   test("preloading before audio exists fetches now and decodes once audio starts", async () => {

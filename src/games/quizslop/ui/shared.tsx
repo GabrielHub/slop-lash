@@ -4,7 +4,7 @@ import { useCallback, type ReactNode } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import type { MomentCue } from "@/room/moment";
-import { useModeView, usePlayers, useRoom, type ModeView } from "@/room/context";
+import { canSubscribe, useModeView, usePlayers, useRoom, type ModeView } from "@/room/context";
 import { Avatar } from "@/room/avatar";
 import type { QuizslopAwardKind } from "../types";
 import { finalTimes, revealBetTimes } from "./beats";
@@ -18,22 +18,33 @@ export function useQuizslop(): QuizslopMode {
   return useModeView("QUIZSLOP");
 }
 
-/** Only the reaction controls/effects subscribe, leaving the quiz scene stable. */
+/** What a live reveal's reaction queries ask for; null on fixtures and other phases. */
+function useReactionFeedArgs() {
+  const room = useRoom();
+  const { view } = room;
+  if (!canSubscribe(room) || view.room.phase !== "REVEAL") return null;
+  return { roomCode: view.room.code, phaseGeneration: view.room.phaseGeneration };
+}
+
+/** Everyone's reactions. Only the stage's effects subscribe, leaving the quiz scene stable. */
 export function useQuizslopReactions() {
-  const { view, capability, live } = useRoom();
   const mode = useQuizslop();
-  const subscribe = live && capability !== "fixture" && view.room.phase === "REVEAL";
-  const reactions = useQuery(
-    api.quizslop.play.reactions,
-    subscribe
-      ? {
-          roomCode: view.room.code,
-          phaseGeneration: view.room.phaseGeneration,
-          ...(capability ? { capability } : {}),
-        }
-      : "skip",
+  const args = useReactionFeedArgs();
+  const reactions = useQuery(api.quizslop.play.reactions, args ?? "skip");
+  return args ? reactions : mode.reactions;
+}
+
+/** The emojis this phone's player already sent; other players' taps never reach it. */
+export function useMyQuizslopReactions(): string[] {
+  const { capability } = useRoom();
+  const mode = useQuizslop();
+  const args = useReactionFeedArgs();
+  const sent = useQuery(
+    api.quizslop.play.myReactions,
+    args && capability ? { ...args, capability } : "skip",
   );
-  return subscribe ? reactions : mode.reactions;
+  if (args) return sent ?? [];
+  return mode.reactions.filter(({ mine }) => mine).map(({ emoji }) => emoji);
 }
 
 /** A player's name by id, kicked players included (the view's `names` covers the whole game). */

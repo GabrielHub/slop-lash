@@ -304,28 +304,20 @@ describe("QuizSlop rules", () => {
       t.mutation(api.quizslop.play.react, { capability: ana.capability, emoji: "puke" }),
     ).rejects.toThrow("Unknown reaction");
 
-    const seen = await t.query(api.quizslop.play.reactions, {
-      ...reactionArgs,
-      capability: ana.capability,
-    });
-    expect(seen.map((reaction) => [reaction.emoji, reaction.mine])).toEqual([
-      ["clap", true],
-      ["skull", false],
-    ]);
-    expect(await t.query(api.quizslop.play.reactions, reactionArgs)).toEqual(
-      seen.map((reaction) => ({ ...reaction, mine: false })),
-    );
+    const seen = await t.query(api.quizslop.play.reactions, reactionArgs);
+    expect(seen.map((reaction) => reaction.emoji)).toEqual(["clap", "skull"]);
+    // A phone gets only what its own player sent.
+    const mine = (capability: string, overrides: Partial<typeof reactionArgs> = {}) =>
+      t.query(api.quizslop.play.myReactions, { ...reactionArgs, ...overrides, capability });
+    expect(await mine(ana.capability)).toEqual(["clap"]);
+    expect(await mine(host.capability)).toEqual(["skull"]);
     expect(await view(t, ana)).toEqual(before);
     expect(await t.query(api.views.watch, { roomCode: host.roomCode })).toEqual(watching);
-    await expect(t.query(api.quizslop.play.reactions, {
-      ...reactionArgs,
-      capability: "invalid",
-    })).rejects.toThrow();
-    expect(await t.query(api.quizslop.play.reactions, {
-      ...reactionArgs,
-      roomCode: "OTHER",
-      capability: ana.capability,
-    })).toEqual([]);
+    await expect(mine("invalid")).rejects.toThrow();
+    expect(await mine(ana.capability, { roomCode: "OTHER" })).toEqual([]);
+    expect(
+      await t.query(api.quizslop.play.reactions, { ...reactionArgs, roomCode: "OTHER" }),
+    ).toEqual([]);
 
     // Exercise both entrypoints with their real context: reactions must never
     // join the large reactive room read set again, even during a reveal.
@@ -348,6 +340,8 @@ describe("QuizSlop rules", () => {
     await advance(t, host);
     const next = await view(t, host);
     expect(await t.query(api.quizslop.play.reactions, reactionArgs)).toEqual([]);
+    expect(await mine(ana.capability)).toEqual([]);
+    expect(await mine(ana.capability, { phaseGeneration: next.room.phaseGeneration })).toEqual([]);
     expect(await t.query(api.quizslop.play.reactions, {
       ...reactionArgs,
       phaseGeneration: next.room.phaseGeneration,

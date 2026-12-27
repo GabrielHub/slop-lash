@@ -10,6 +10,7 @@ import {
   type SoundAsset,
   type BusName,
 } from "@/lib/sounds";
+import { assetUrl } from "@/lib/asset-url";
 import { getArena, type ArenaId, type FinaleId, type RingOutLanding } from "./arenas";
 
 /** The synth's sample rate and loop padding (render.mjs LOOP_PRE). */
@@ -23,7 +24,7 @@ const loopOf = (samples: number) => ({
 });
 
 const file = (name: string, extra: Omit<SoundAsset, "src"> = {}): SoundAsset => ({
-  src: `/sfx/slopfight/${name}.mp3`,
+  src: assetUrl(`/sfx/slopfight/${name}.mp3`),
   ...extra,
 });
 
@@ -337,8 +338,8 @@ export const sfx = {
     // Deleting the current key while iterating a Map is safe.
     for (const name of loops.keys()) stopLoop(name, seconds);
   },
-  /** Starts fetching every file (decoding waits for audio to unlock). */
-  preload(): void {
-    slopfightBank.preload();
+  /** Starts fetching every file, or only what `cues` can play (decoding waits for audio to unlock). */
+  preload(cues?: readonly SfxName[]): void {
+    slopfightBank.preload(cues?.flatMap((name) => SFX_CUES[name].files));
   },
 };

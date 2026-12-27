@@ -254,5 +254,3 @@ export async function quizslopView(
     final: game.status === "FINISHED" ? finalResults(seats) : null,
   };
 }
-
-export type QuizslopView = Awaited<ReturnType<typeof quizslopView>>;

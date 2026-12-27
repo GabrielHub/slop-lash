@@ -7,8 +7,8 @@
 //
 // - In a live room (`room.live` and a real seat or a watcher, not a fixture)
 //   the hooks subscribe to `api.slopfight.stage.strokes` (one subscription
-//   per fighter, so a batch resends only its drawer's rows), `.forges` and
-//   `.typing`. A scene that shows none of it passes `enabled: false` and
+//   per fighter and page, so a batch resends only the end of its drawer's
+//   doodle), `.forges` and `.typing`. A scene that shows none of it passes `enabled: false` and
 //   subscribes to nothing.
 // - Fixtures, the recap and the dev labs never reach the backend: strokes
 //   come from the view's `doodles` (fixtures carry them; the recap's view has
@@ -18,11 +18,11 @@
 //   stream (scenes/dev-feed.ts, loaded on demand by useSceneData so the
 //   sample champions stay out of the production chunk).
 
-import { useQuery } from "convex/react";
-import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
+import { usePaginatedQuery, useQuery } from "convex/react";
+import { createContext, createElement, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { modeOf } from "@/room/context";
+import { canSubscribe, modeOf } from "@/room/context";
 import type { Part } from "../sheet";
 import type { Stroke } from "../strokes";
 import { useRoomOrNull } from "./ui3d/room";
@@ -59,16 +59,11 @@ export function DevFeedProvider({ feed, children }: { feed: DevFeed; children?: 
   return createElement(DevFeedContext.Provider, { value: feed }, children);
 }
 
-/** The injected dev feed, or null. */
-export function useDevFeed(): DevFeed | null {
-  return useContext(DevFeedContext);
-}
-
 /** True when the stage may subscribe to the backend (a live room, not a fixture). */
 export function useLiveFeeds(): boolean {
   const room = useRoomOrNull();
   const dev = useContext(DevFeedContext);
-  return !dev && !!room && room.live && room.capability !== "fixture";
+  return !dev && !!room && canSubscribe(room);
 }
 
 /** The room code to subscribe with, or null when this stage must not subscribe. */
@@ -85,8 +80,27 @@ function useSeats() {
   return mode ? [...mode.fighters].sort((a, b) => a.slot - b.slot) : [];
 }
 
+/** Stroke rows per page. A new batch resends its page, which Convex splits once it passes twice this. */
+const STROKES_PAGE = 32;
+
+/**
+ * One fighter's stroke rows, or undefined until every page of a first load is
+ * in: a TV that reloads mid-draw then paints the doodle once, not page by page.
+ */
 function useFighterStrokes(code: string | null, fighterId: Id<"slopFightFighters"> | undefined) {
-  return useQuery(api.slopfight.stage.strokes, code && fighterId ? { roomCode: code, fighterId } : "skip");
+  const { results, status, loadMore } = usePaginatedQuery(
+    api.slopfight.stage.strokes,
+    code && fighterId ? { roomCode: code, fighterId } : "skip",
+    { initialNumItems: STROKES_PAGE },
+  );
+  useEffect(() => {
+    if (status === "CanLoadMore") loadMore(STROKES_PAGE);
+  }, [status, loadMore]);
+  const [loaded, setLoaded] = useState(false);
+  if (status === "Exhausted" && !loaded) setLoaded(true);
+  // Skipped, or starting over.
+  if (status === "LoadingFirstPage" && loaded) setLoaded(false);
+  return loaded && status !== "LoadingFirstPage" ? results : undefined;
 }
 
 /**

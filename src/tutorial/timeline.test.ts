@@ -83,8 +83,10 @@ describe("tutorial timing", () => {
     expect(chaptersOf(SCRIPT, timing)).toEqual([{ title: "Vote", start: timing.lines[1].start }]);
   });
 
-  test("every game's timing matches its script", () => {
-    for (const entry of Object.values(TUTORIALS)) {
+  test("every game's timing matches its script", async () => {
+    for (const [game, load] of Object.entries(TUTORIALS)) {
+      const entry = await load();
+      expect(entry.game).toBe(game);
       expect(entry.timing.lines.map((line) => line.id)).toEqual(
         entry.script.lines.map((line) => line.id),
       );

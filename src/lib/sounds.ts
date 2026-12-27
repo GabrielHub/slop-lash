@@ -1,3 +1,4 @@
+import { assetUrl } from "./asset-url";
 import { mixedHash } from "./hash";
 import { AudioLoop, rampParam } from "./audio-loop";
 
@@ -26,7 +27,7 @@ const SOUND_MAP = {
 } as const;
 
 export type SoundName = keyof typeof SOUND_MAP;
-export const SOUND_NAMES = Object.keys(SOUND_MAP) as SoundName[];
+const SOUND_NAMES = Object.keys(SOUND_MAP) as SoundName[];
 
 export type AudioStatus = "idle" | "ready" | "blocked" | "error" | "unsupported";
 
@@ -86,13 +87,13 @@ export interface SoundAsset {
 
 /**
  * A game's own sounds, registered at the game's import site so its files are
- * fetched only in that game's rooms (never by `preloadSounds`).
+ * fetched only in that game's rooms (never by `warmSharedSounds`).
  */
 export interface SoundBank<N extends string> {
   readonly id: string;
   readonly names: readonly N[];
-  /** Fetches every file now and decodes once audio exists. */
-  preload(): void;
+  /** Fetches every file (or just `names`) now and decodes once audio exists. */
+  preload(names?: Iterable<N>): void;
   /** Fetches and decodes one file; rejects when it cannot. */
   load(name: N): Promise<AudioBuffer>;
   play(name: N, options?: PlayOptions): void;
@@ -110,9 +111,9 @@ const AUDIO_PREFERENCES_STORAGE_KEY = "audioPreferences:v1";
 const DEFAULT_VOLUME = 0.5;
 
 /** Fade-in duration in seconds to soften aggressive starts. */
-const DEFAULT_FADE_IN_S = 0.02;
+const FADE_IN_S = 0.02;
 /** Fade-out duration in seconds to reduce abrupt tails. */
-const DEFAULT_FADE_OUT_S = 0.02;
+const FADE_OUT_S = 0.02;
 /** Bank files are authored with their own envelopes; these only guard against edge clicks. */
 const BANK_FADE_IN_S = 0.001;
 const BANK_FADE_OUT_S = 0.005;
@@ -133,7 +134,6 @@ const prefetchedBytes = new Map<string, Promise<ArrayBuffer>>();
 const lastPlayAtMs = new Map<string, number>();
 let resumePromise: Promise<void> | null = null;
 let audioStatus: AudioStatus = "idle";
-let audioIssue: string | null = null;
 
 // --- Narrator ducking ---
 let narratorDucking = false;
@@ -163,7 +163,7 @@ const SOUND_COOLDOWN_MS: Partial<Record<SoundName, number>> = {
 
 // Per-sound trim multipliers (linear gain) to normalize AI-generated SFX.
 // 1.0 = unchanged, <1.0 quieter, >1.0 louder.
-const DEFAULT_SOUND_GAIN_MULTIPLIER: Partial<Record<SoundName, number>> = {
+const SOUND_GAIN: Partial<Record<SoundName, number>> = {
   celebration: 0.75,
   "game-over": 0.8,
   "winner-reveal": 0.85,
@@ -179,26 +179,14 @@ const DEFAULT_SOUND_GAIN_MULTIPLIER: Partial<Record<SoundName, number>> = {
   "round-start": 0.85,
 };
 
-type SoundTuningStorage = {
-  fadeInS?: number;
-  fadeOutS?: number;
-  gains?: Partial<Record<SoundName, number>>;
-};
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
-
-const SOUND_TUNING_STORAGE_KEY = "soundsTuningV1";
-let fadeInS = DEFAULT_FADE_IN_S;
-let fadeOutS = DEFAULT_FADE_OUT_S;
-let soundGainMultiplier: Partial<Record<SoundName, number>> = { ...DEFAULT_SOUND_GAIN_MULTIPLIER };
 
 /** Returns the shared AudioContext + master GainNode (creates lazily). */
 export function getAudioContext(): { ctx: AudioContext; gain: GainNode } {
   if (!audioContext) {
     if (typeof window === "undefined" || typeof AudioContext === "undefined") {
-      setAudioIssue("This browser does not support Web Audio.");
       setAudioStatus("unsupported");
       throw new Error("Web Audio is not supported");
     }
@@ -206,8 +194,6 @@ export function getAudioContext(): { ctx: AudioContext; gain: GainNode } {
     try {
       audioContext = new AudioContext();
     } catch (cause) {
-      const message = getErrorMessage(cause, "Could not create the audio engine.");
-      setAudioIssue(message);
       setAudioStatus("error");
       throw cause;
     }
@@ -257,7 +243,7 @@ export function getAudioContext(): { ctx: AudioContext; gain: GainNode } {
     // Banks preloaded before audio existed decode now.
     for (const src of prefetchedBytes.keys()) {
       void loadBuffer(src, src).catch(() => {
-        // Surfaced when the sound is actually played.
+        // Tried again when the sound is actually played.
       });
     }
   }
@@ -300,10 +286,8 @@ let volume = initialAudioPreferences.volume;
 let muted = initialAudioPreferences.muted;
 
 const audioListeners = new Set<() => void>();
-let audioStateVersion = 0;
 
 function notifyAudioListeners(): void {
-  audioStateVersion += 1;
   audioListeners.forEach((listener) => listener());
 }
 
@@ -311,16 +295,6 @@ function setAudioStatus(nextStatus: AudioStatus): void {
   if (audioStatus === nextStatus) return;
   audioStatus = nextStatus;
   notifyAudioListeners();
-}
-
-function setAudioIssue(message: string | null): void {
-  if (audioIssue === message) return;
-  audioIssue = message;
-  notifyAudioListeners();
-}
-
-function getErrorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof Error && cause.message.trim() ? cause.message : fallback;
 }
 
 function syncAudioContextStatus(): void {
@@ -331,7 +305,6 @@ function syncAudioContextStatus(): void {
   if (audioContext.state === "running") {
     setAudioStatus("ready");
   } else if (audioContext.state === "closed") {
-    setAudioIssue("The audio engine closed unexpectedly. Reload to restore sound.");
     setAudioStatus("error");
   } else {
     setAudioStatus("blocked");
@@ -356,62 +329,8 @@ function syncGainAndNotify(): void {
   notifyAudioListeners();
 }
 
-function persistSoundTuning(): void {
-  if (typeof window === "undefined") return;
-  const payload: SoundTuningStorage = {
-    fadeInS,
-    fadeOutS,
-    gains: soundGainMultiplier,
-  };
-  try {
-    localStorage.setItem(SOUND_TUNING_STORAGE_KEY, JSON.stringify(payload));
-  } catch {
-    // Tuning remains active for this tab when storage is unavailable.
-  }
-}
-
-function loadSoundTuningFromStorage(): void {
-  if (typeof window === "undefined") return;
-  try {
-    const raw = localStorage.getItem(SOUND_TUNING_STORAGE_KEY);
-    if (!raw) return;
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) return;
-    if (typeof parsed.fadeInS === "number" && Number.isFinite(parsed.fadeInS)) {
-      fadeInS = Math.max(0, Math.min(0.5, parsed.fadeInS));
-    }
-    if (typeof parsed.fadeOutS === "number" && Number.isFinite(parsed.fadeOutS)) {
-      fadeOutS = Math.max(0, Math.min(0.5, parsed.fadeOutS));
-    }
-    if (isRecord(parsed.gains)) {
-      for (const name of SOUND_NAMES) {
-        const value = parsed.gains[name];
-        if (typeof value === "number" && Number.isFinite(value)) {
-          soundGainMultiplier[name] = Math.max(0, Math.min(3, value));
-        }
-      }
-    }
-  } catch {
-    // Ignore malformed tuning storage
-  }
-}
-
-if (typeof window !== "undefined") {
-  loadSoundTuningFromStorage();
-}
-
 export function getVolume(): number {
   return volume;
-}
-
-export function setVolume(v: number): void {
-  volume = clampVolume(v);
-  // Dragging up from 0 while muted → auto-unmute
-  if (volume > 0 && muted) {
-    muted = false;
-  }
-  persistAudioPreferences();
-  syncGainAndNotify();
 }
 
 export function isMuted(): boolean {
@@ -436,65 +355,8 @@ export function subscribeAudio(cb: () => void): () => void {
   };
 }
 
-export function getAudioStateVersion(): number {
-  return audioStateVersion;
-}
-
 export function getAudioStatus(): AudioStatus {
   return audioStatus;
-}
-
-export function getAudioIssue(): string | null {
-  return audioIssue;
-}
-
-export function getFadeInSeconds(): number {
-  return fadeInS;
-}
-
-export function setFadeInSeconds(value: number): void {
-  fadeInS = Math.max(0, Math.min(0.5, value));
-  persistSoundTuning();
-  syncGainAndNotify();
-}
-
-export function getFadeOutSeconds(): number {
-  return fadeOutS;
-}
-
-export function setFadeOutSeconds(value: number): void {
-  fadeOutS = Math.max(0, Math.min(0.5, value));
-  persistSoundTuning();
-  syncGainAndNotify();
-}
-
-export function getSoundGainMultiplier(name: SoundName): number {
-  return soundGainMultiplier[name] ?? 1;
-}
-
-export function getDefaultSoundGainMultiplier(name: SoundName): number {
-  return DEFAULT_SOUND_GAIN_MULTIPLIER[name] ?? 1;
-}
-
-export function setSoundGainMultiplier(name: SoundName, value: number): void {
-  const next = Math.max(0, Math.min(3, value));
-  soundGainMultiplier = { ...soundGainMultiplier, [name]: next };
-  persistSoundTuning();
-  syncGainAndNotify();
-}
-
-export function resetSoundTuning(): void {
-  fadeInS = DEFAULT_FADE_IN_S;
-  fadeOutS = DEFAULT_FADE_OUT_S;
-  soundGainMultiplier = { ...DEFAULT_SOUND_GAIN_MULTIPLIER };
-  if (typeof window !== "undefined") {
-    try {
-      localStorage.removeItem(SOUND_TUNING_STORAGE_KEY);
-    } catch {
-      // The in-memory reset still succeeds when storage is unavailable.
-    }
-  }
-  syncGainAndNotify();
 }
 
 // --- Bed buses and ducking ---
@@ -540,24 +402,12 @@ export function duck(depth: number, ms: number): void {
 
 // --- Loading ---
 
-let preloaded = false;
-
-function activateAndPreloadSounds(): Promise<boolean> {
-  if (typeof window === "undefined") return Promise.resolve(false);
-  const ready = activateAudio();
-  if (!preloaded) {
-    preloaded = true;
-    for (const name of SOUND_NAMES) {
-      void loadSoundBuffer(name).catch((cause: unknown) => {
-        setAudioIssue(getErrorMessage(cause, `Could not load the ${name} sound.`));
-      });
-    }
-  }
-  return ready;
-}
-
-export function preloadSounds(): void {
-  void activateAndPreloadSounds();
+/**
+ * Fetches the shared set ahead of its first play. Only a stage calls this: a
+ * phone plays almost none of these, so it loads each one when first played.
+ */
+export function warmSharedSounds(): void {
+  for (const name of SOUND_NAMES) preloadAudio(assetUrl(SOUND_MAP[name]), name);
 }
 
 function shouldThrottle(key: string, cooldownMs: number | undefined): boolean {
@@ -604,8 +454,7 @@ export async function activateAudio(): Promise<boolean> {
   try {
     const { ctx } = getAudioContext();
     return await ensureAudioContextRunning(ctx);
-  } catch (cause) {
-    setAudioIssue(getErrorMessage(cause, "Could not start audio."));
+  } catch {
     if (audioStatus !== "unsupported") setAudioStatus("error");
     return false;
   }
@@ -627,7 +476,7 @@ export function preloadAudio(src: string, label: string): void {
   if (bufferCache.has(src) || inflightBufferLoads.has(src)) return;
   if (audioContext) {
     void loadBuffer(src, label).catch(() => {
-      // Surfaced when the sound is played.
+      // Tried again when the sound is played.
     });
   } else if (!prefetchedBytes.has(src)) {
     const bytes = fetchBytes(src, label);
@@ -671,10 +520,6 @@ export function loadBuffer(src: string, label: string): Promise<AudioBuffer> {
 
   inflightBufferLoads.set(src, request);
   return request;
-}
-
-function loadSoundBuffer(name: SoundName): Promise<AudioBuffer> {
-  return loadBuffer(SOUND_MAP[name], name);
 }
 
 // --- Playback ---
@@ -774,8 +619,7 @@ async function playOneShot(shot: OneShot, options: PlayOptions = {}): Promise<bo
   let ctx: AudioContext;
   try {
     ({ ctx } = getAudioContext());
-  } catch (cause) {
-    setAudioIssue(getErrorMessage(cause, "Could not start audio."));
+  } catch {
     return false;
   }
   // Start resume() synchronously. When playSound() was called from a click,
@@ -789,12 +633,10 @@ async function playOneShot(shot: OneShot, options: PlayOptions = {}): Promise<bo
     ]);
     if (!muted && ready && isAudioContextRunning(ctx)) {
       startOneShot(ctx, audioBuffer, shot, options);
-      setAudioIssue(null);
       return true;
     }
     return false;
-  } catch (cause) {
-    setAudioIssue(getErrorMessage(cause, `Could not play the ${shot.label} sound.`));
+  } catch {
     return false;
   }
 }
@@ -802,12 +644,12 @@ async function playOneShot(shot: OneShot, options: PlayOptions = {}): Promise<bo
 function sharedShot(name: SoundName): OneShot {
   return {
     key: name,
-    src: SOUND_MAP[name],
+    src: assetUrl(SOUND_MAP[name]),
     label: name,
-    trim: soundGainMultiplier[name] ?? 1,
+    trim: SOUND_GAIN[name] ?? 1,
     cooldownMs: SOUND_COOLDOWN_MS[name],
-    fadeIn: fadeInS,
-    fadeOut: fadeOutS,
+    fadeIn: FADE_IN_S,
+    fadeOut: FADE_OUT_S,
   };
 }
 
@@ -845,8 +687,8 @@ export function createSoundBank<N extends string>(
   return {
     id,
     names,
-    preload() {
-      for (const name of names) preloadAudio(assets[name].src, name);
+    preload(wanted = names) {
+      for (const name of wanted) preloadAudio(assets[name].src, name);
     },
     load(name) {
       return loadBuffer(assets[name].src, name);
@@ -867,8 +709,7 @@ export function createSoundBank<N extends string>(
       let ctx: AudioContext;
       try {
         ({ ctx } = getAudioContext());
-      } catch (cause) {
-        setAudioIssue(getErrorMessage(cause, "Could not start audio."));
+      } catch {
         handle.stopped = true;
         return handle;
       }
@@ -877,8 +718,8 @@ export function createSoundBank<N extends string>(
       void ensureAudioContextRunning(ctx);
       loadBuffer(asset.src, name)
         .then((buffer) => handle.attach(ctx, buffer, asset, options, busNode(options.bus)))
-        .catch((cause: unknown) => {
-          setAudioIssue(getErrorMessage(cause, `Could not play the ${name} sound.`));
+        .catch(() => {
+          // A bed that cannot load stays silent.
         });
       return handle;
     },
@@ -897,7 +738,7 @@ function removeAudioUnlockListeners(): void {
 
 function handleAudioUnlock(): void {
   removeAudioUnlockListeners();
-  void activateAndPreloadSounds().then((ready) => {
+  void activateAudio().then((ready) => {
     // A gesture can still be rejected while a tab is backgrounded. Keep the
     // one-shot unlock path armed so the next interaction gets another chance.
     if (!ready && audioUnlockConsumerCount > 0) installAudioUnlockListeners();

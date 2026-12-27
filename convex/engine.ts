@@ -6,6 +6,7 @@ import { requireHost } from "./capabilities";
 import { cancelGameJobs } from "./jobs";
 import { getMode } from "./modes";
 import type { RoomSettings } from "./rooms";
+import { REMATCH_WINDOW_MS } from "../src/games/core/constants";
 import { TUTORIAL_DURATION_MS } from "../src/tutorial/durations";
 import {
   findGameByCode,
@@ -63,12 +64,6 @@ export function timed(game: Doc<"games">, seconds: number): number | null {
 const MISSED_DEADLINE_GRACE_MS = 10_000;
 const SWEEP_BATCH = 50;
 const MAINTENANCE_INTERVAL_MS = 15_000;
-
-/**
- * How long after the end a finished game still hands host controls to someone
- * online, so "Play again" never dies with a host who walked off at the results.
- */
-export const REMATCH_WINDOW_MS = 30 * 60_000;
 
 async function reload(ctx: MutationCtx, gameId: Id<"games">): Promise<Doc<"games">> {
   const game = await ctx.db.get("games", gameId);

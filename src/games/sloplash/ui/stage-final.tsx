@@ -76,6 +76,7 @@ function FinalShow() {
 
   const cues = useMemo(
     () =>
+      // oxlint-disable-next-line react/refs -- the ref is only handed over; a cue reads it when it fires.
       finalCues({
         ranks: [...new Set(podium.positions.map((entry) => Math.min(3, entry.rank)))],
         soleAiWinner: podium.soleAiWinner,

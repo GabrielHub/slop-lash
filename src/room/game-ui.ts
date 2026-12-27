@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import type { AmbientEnergy, AmbientScene } from "@/lib/ambient-events";
 import type { GameMeta } from "@/games/meta";
+import type { TutorialEntry } from "@/tutorial/spec";
 import type { RoomView } from "./context";
 
 /** A stage-only interstitial: "ROUND 2 · ×2 points", "Final round", "Meet Nora". */
@@ -40,6 +41,8 @@ export interface GameUi extends Pick<GameMeta, "name" | "tagline"> {
   theme: GameMeta["theme"];
   /** Three how-to steps of six words or fewer each, shown on the stage lobby. */
   howTo: readonly [string, string, string];
+  /** The how-to-play video. Its script and timing come along; its scene loads where it draws. */
+  tutorial: TutorialEntry;
   /** The ambient background field for this game. */
   ambient: AmbientScene;
   /** Shown after the lobby, through to the final results (from the lobby on, with `ownsLobby`). */

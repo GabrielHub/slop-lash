@@ -435,7 +435,7 @@ function finalView(
       phaseStartedAt: FIXTURE_NOW - 30_000,
       phaseDeadline: null,
     },
-    mode({ round: rounds.at(-1) ?? null, rounds, tagline: options.tagline }),
+    mode({ rounds, tagline: options.tagline }),
     { viewer: options.viewer, usage: options.usage },
   );
 }

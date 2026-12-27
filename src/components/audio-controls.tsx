@@ -10,7 +10,6 @@ import {
   isMuted,
   listenForAudioUnlock,
   playSound,
-  preloadSounds,
   subscribeAudio,
   toggleMute,
   type AudioStatus,
@@ -51,7 +50,6 @@ export function useAudioUnlock() {
 export async function toggleSound(): Promise<void> {
   const nowMuted = toggleMute();
   if (nowMuted) return;
-  preloadSounds();
   if (await activateAudio()) playSound("submitted");
 }
 

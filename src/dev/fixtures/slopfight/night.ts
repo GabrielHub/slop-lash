@@ -162,7 +162,6 @@ function fighter(
     inputKind: null,
     champion: null,
     previous: null,
-    text: null,
     forge: null,
     failure: null,
     forgeParts: null,
@@ -203,13 +202,11 @@ export function mode(overrides: Partial<Mode> = {}): Mode {
     kind: "SLOPFIGHT",
     arenas: ARENAS,
     round: 1,
-    totalFights: 6,
     myFighterId: null,
     fighters: [],
     fights: [],
     currentFightId: null,
     standings: [],
-    seeding: null,
     podium: null,
     foundryParked: false,
     doodles: [],
@@ -375,7 +372,6 @@ function play(game: Game, cursor: Cursor, viewer: RoomPlayer | null = game.playe
       version: round > 1 ? round : 0,
       record: records[slot]!,
       inputKind: INPUT_KINDS[slot] ?? null,
-      text: DESCRIPTIONS[slot] ?? null,
     }),
   );
   const entries = fighters.map((entry) => ({
@@ -388,7 +384,6 @@ function play(game: Game, cursor: Cursor, viewer: RoomPlayer | null = game.playe
     rank: index + 1,
     record: entry.record,
   }));
-  const qualifiersDone = cursorOrder(cursor) >= 25;
   const third = fights.find((fight) => fight.isThirdPlace);
   const final = fights.find((fight) => fight.isFinal);
   const placed =
@@ -408,7 +403,6 @@ function play(game: Game, cursor: Cursor, viewer: RoomPlayer | null = game.playe
       fights,
       currentFightId,
       standings,
-      seeding: qualifiersDone ? standings.map((entry) => entry.fighterId) : null,
       podium: placed,
     }),
   };
@@ -416,12 +410,6 @@ function play(game: Game, cursor: Cursor, viewer: RoomPlayer | null = game.playe
 
 /** How each slot of the night made its champion: Jo drew, Priya described, the house invented. */
 const INPUT_KINDS: FighterView["inputKind"][] = ["DRAW", "DESCRIBE", null, null];
-const DESCRIPTIONS: (string | null)[] = [
-  null,
-  "a very confident jellyfish",
-  "a retro toaster that learned to walk and chose violence",
-  "a shark with human legs and box-fresh sneakers",
-];
 
 // --- The two-human night: Jo and Priya against the house ---
 
@@ -690,7 +678,7 @@ function buildFighters(
       slot,
       null,
       houseIndex === 1
-        ? ready(sheet, { text: DESCRIPTIONS[slot] ?? null })
+        ? ready(sheet)
         : forging("HOUSE", 0, 9_000),
     );
   });

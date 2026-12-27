@@ -9,7 +9,7 @@ import { QrCode } from "@/components/qr-code";
 import { useGameUi } from "./game-ui-context";
 import { originOf, pulseAmbient } from "@/lib/ambient-events";
 import { STAGGER, SPRING, enter, listParent, pop, press } from "@/lib/animations";
-import { preloadSounds, playSound } from "@/lib/sounds";
+import { activateAudio, playSound } from "@/lib/sounds";
 import { Avatar } from "./avatar";
 import { useRoom, type RoomPlayer } from "./context";
 import { hostName, useHostActions, useTwoTap } from "./host-actions";
@@ -196,9 +196,9 @@ export function PlayerTokens() {
   );
 }
 
-/** Starts the game, warming the sound cache first so the first phase's sounds play on time. */
+/** Starts the game, letting audio start inside the same gesture so the first phase's sounds play. */
 function beginGame(start: () => Promise<boolean>) {
-  preloadSounds();
+  void activateAudio();
   void start();
 }
 
@@ -263,7 +263,7 @@ export function StageStart({ keys }: { keys: boolean }) {
 /**
  * Everything a game that owns its lobby (`GameUi.ownsLobby`) needs to draw
  * one as data, e.g. in a 3D scene: how to join, who's in, and the host's
- * Start. `start` warms the sound cache first, like the shell's Start. Pair it
+ * Start. `start` lets audio start too, like the shell's Start. Pair it
  * with `usePlayerSounds` on the screen the room watches.
  */
 export function useLobby() {
@@ -287,7 +287,7 @@ export function useLobby() {
     isHost,
     canStart: isHost && needed === 0 && !pending,
     start: () => {
-      preloadSounds();
+      void activateAudio();
       return start();
     },
     pending,

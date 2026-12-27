@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { getFunctionName } from "convex/server";
+import { loadGameUi } from "@/games/ui-registry";
 import {
   StaticRoomProvider,
   readHydrationClock,
@@ -122,6 +123,9 @@ export function FixtureScreen({ id, layout }: { id: string; layout: FixtureLayou
   }, [replay, step]);
 
   if (!shown.view) return <p className="p-6 text-fail">Unknown fixture {id}</p>;
+  // Waits above the frame's own Suspense boundary, so the server sends the
+  // screens rather than a spinner, and hydration keeps them.
+  use(loadGameUi(shown.view.room.gameType));
   const button =
     "rounded px-1.5 py-0.5 text-ink-dim hover:bg-raised hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer";
   return (

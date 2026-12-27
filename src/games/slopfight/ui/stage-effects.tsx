@@ -19,6 +19,13 @@ export function SlopfightStageEffects() {
   const arena = arenaFromModeView(view.mode, room.round ?? 0).arena;
   const music = PHASE_MUSIC[phase];
   const murmur = crowdMurmurs(phase);
+  const tutorialAhead = room.status === "LOBBY" && room.tutorial;
+
+  // The how-to-play video is time to fetch the whole set, loops included,
+  // before the game that follows it needs them.
+  useEffect(() => {
+    if (tutorialAhead) sfx.preload();
+  }, [tutorialAhead]);
 
   useEffect(() => {
     sfx.music(music);

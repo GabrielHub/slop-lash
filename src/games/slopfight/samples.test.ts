@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vite-plus/test";
 import { SAMPLES, sampleById } from "./samples";
 import { BODY_PLANS } from "./vocab";
-import { ChampionSchema, balanceChampion, legCount, validateChampion } from "./sheet";
+import { balanceChampion, legCount, validateChampion } from "./sheet";
+import { ChampionSchema } from "./sheet-schema";
 
 describe("sample champions", () => {
   test("there are about thirty, with unique ids and inputs", () => {

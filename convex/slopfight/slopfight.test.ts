@@ -16,8 +16,11 @@ import {
   pump,
   scores,
   sf,
+  sheets,
   start,
+  strokePage,
   throughBuild,
+  type Room,
 } from "./backend.test-harness";
 import { FACE_OFF_MIN_SECONDS } from "../../src/games/slopfight/constants";
 import { describe, expect, test, vi } from "vite-plus/test";
@@ -25,6 +28,17 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { heartbeat, runFor, setup, view } from "../test.harness";
 import { DRAWN_REVEAL_HOLD_MS, REVEAL_HOLD_MS } from "./data";
+
+/** Every human adds one thing, which forges their champion again. */
+async function describeUpgrades(room: Room) {
+  for (const capability of room.caps) {
+    await room.t.mutation(api.slopfight.play.submitUpgrade, {
+      capability,
+      kind: "DESCRIBE",
+      text: "add a jetpack",
+    });
+  }
+}
 
 describe("start and Build", () => {
   test("a room starts in BUILD with arenas, four fighters and round-1 fights", async () => {
@@ -176,11 +190,8 @@ describe("start and Build", () => {
       strokes: [{ ...stroke, c: 3 }],
     });
     await room.t.mutation(api.slopfight.play.undoStroke, { capability: room.host, layer: 0 });
-    const easel = await room.t.query(api.slopfight.stage.strokes, {
-      roomCode: room.code,
-      fighterId: (await fighters(room))[0]!._id,
-    });
-    expect(easel.map((row) => [row.seq, row.strokes.length])).toEqual([[0, 2]]);
+    const easel = await strokePage(room, (await fighters(room))[0]!._id);
+    expect(easel.page.map((row) => [row.seq, row.strokes.length])).toEqual([[0, 2]]);
     await expect(
       room.t.mutation(api.slopfight.play.addStrokes, {
         capability: room.host,
@@ -230,16 +241,8 @@ describe("start and Build", () => {
     const room = await fightRoom(setup(), 2);
     await start(room);
     await pump(room);
-    let release: (() => void) | null = null;
-    mock.forge = (options) =>
-      new Promise((resolve) => {
-        release = () =>
-          resolve({
-            ok: true,
-            result: kit.forgeResult(kit.sampleChampion(`late ${options.text?.slice(0, 4)}`)),
-            calls: [kit.aiCall("anthropic/claude-haiku-5.5")],
-          });
-      });
+    // The forge stays in flight; its late result is applied by hand below.
+    mock.forge = () => new Promise(() => {});
     await room.t.mutation(api.slopfight.play.submitChampion, {
       capability: room.host,
       kind: "DESCRIBE",
@@ -269,7 +272,6 @@ describe("start and Build", () => {
       parts: kit.sampleChampion().parts,
     });
     expect((await fighters(room))[0]!.partial).toBeUndefined();
-    void release;
   });
 
   test("the BUILD deadline forges leniently, waits in FOUNDRY, then opens the roster", async () => {
@@ -530,13 +532,7 @@ describe("a whole game", () => {
       await hostNext(room);
       expect(await phase(room)).toMatchObject({ phase: "UPGRADE", round: 2 });
       await pump(room);
-      for (const capability of room.caps) {
-        await room.t.mutation(api.slopfight.play.submitUpgrade, {
-          capability,
-          kind: "DESCRIBE",
-          text: "add a jetpack",
-        });
-      }
+      await describeUpgrades(room);
       await pump(room);
       expect((await phase(room)).phase).toBe("ROSTER");
       const upgraded = await fighters(room);
@@ -556,14 +552,15 @@ describe("a whole game", () => {
       await playRound(room);
       expect((await phase(room)).phase).toBe("STANDINGS");
       const seeded = await sf(room);
-      expect(seeded.seeding).toHaveLength(4);
+      const seeding = seeded.standings.map((entry) => entry.fighterId);
+      expect(seeding).toHaveLength(4);
       const round3 = seeded.fights.filter((fight) => fight.round === 3);
       expect(round3.map((fight) => [fight.isThirdPlace, fight.isFinal])).toEqual([
         [true, false],
         [false, true],
       ]);
-      expect([round3[1]!.a, round3[1]!.b]).toEqual(seeded.seeding!.slice(0, 2));
-      expect([round3[0]!.a, round3[0]!.b]).toEqual(seeded.seeding!.slice(2));
+      expect([round3[1]!.a, round3[1]!.b]).toEqual(seeding.slice(0, 2));
+      expect([round3[0]!.a, round3[0]!.b]).toEqual(seeding.slice(2));
       expect(round3.every((fight) => fight.arena === seeded.arenas[2])).toBe(true);
 
       // Nobody submits this time. The host drew a little on the new layer, so
@@ -713,12 +710,200 @@ describe("stage queries", () => {
     expect(Object.keys(growing[0]!).toSorted()).toEqual(["fighterId", "parts"]);
     expect(JSON.stringify(growing)).not.toContain("jellyfish");
     await runFor(room.t, 1_000);
-    // Landing the forge deletes its stream; the sheet reaches the stage in the room view.
+    // Landing the forge deletes its stream; the fighter turns READY as its sheet arrives.
     expect(await room.t.query(api.slopfight.stage.forges, { roomCode: room.code })).toEqual([]);
     const grown = (await view(room.t, room.host)).mode;
     if (grown?.kind !== "SLOPFIGHT") throw new Error("no fight view");
-    expect(grown.fighters.find((fighter) => fighter.id === mine._id)?.champion?.name).toBe("Grown");
+    expect(grown.fighters[0]).toMatchObject({ id: mine._id, status: "READY" });
+    expect((await sheets(room))[0]).toMatchObject({ id: mine._id, champion: { name: "Grown" } });
     expect(await room.t.query(api.slopfight.stage.forges, { roomCode: "ZZZZ" })).toEqual([]);
+  });
+});
+
+describe("what each screen gets", () => {
+  const phoneView = async (room: Room, capability = room.host) => {
+    const { mode } = await room.t.query(api.views.room, { capability, surface: "controller" });
+    if (mode.kind !== "SLOPFIGHT") throw new Error("wrong mode");
+    return mode;
+  };
+
+  test("a phone gets the seat's view with the stage-only fields empty", async () => {
+    const room = await fightRoom(setup(), 2);
+    await throughBuild(room);
+    await pump(room);
+    await hostNext(room);
+    await pump(room, 1_000);
+    await betAll(room);
+    await pump(room, FACE_OFF_MIN_SECONDS * 1_000);
+    expect((await phase(room)).phase).toBe("FIGHT");
+
+    const stage = await sf(room);
+    const fight = stage.fights[0]!;
+    expect(fight.outcome!.events.length).toBeGreaterThan(0);
+    expect(fight).toMatchObject({
+      seed: expect.any(Number),
+      walkOn: ["Here comes A", "Here comes B"],
+      notes: [{ side: "A" }],
+      applied: [{ side: "A" }],
+    });
+    expect(stage.standings).toHaveLength(4);
+
+    const slim = (view: typeof stage): typeof stage => ({
+      ...view,
+      standings: [],
+      fights: view.fights.map((row) => ({
+        ...row,
+        notes: [],
+        applied: [],
+        walkOn: null,
+        seed: null,
+        recapLine: null,
+        outcome: row.outcome && { ...row.outcome, events: [] },
+      })),
+    });
+    const phone = await phoneView(room);
+    expect(phone).toEqual(slim(stage));
+    // What the phone's fight screen draws is still there.
+    expect(phone.fights[0]).toMatchObject({ mine: "A", outcome: { winner: "A", endMs: 12_000 } });
+    expect(phone.fights[0]!.outcome!.healthTimeline.length).toBeGreaterThan(0);
+
+    await pump(room, 18_000);
+    await hostNext(room);
+    const later = await sf(room);
+    expect(later.fights[0]!.recapLine).toBe("A bonked B into next week.");
+    expect(await phoneView(room)).toEqual(slim(later));
+  });
+
+  test("a display host has no controller: it gets the stage's view whatever it asks for", async () => {
+    const t = setup();
+    const tv = await t.action(api.rooms.create, {
+      gameType: "SLOPFIGHT",
+      hostSecret: "secret",
+      timersDisabled: true,
+    });
+    const caps = [tv.capability];
+    for (const name of ["Ana", "Bo"]) {
+      caps.push((await t.action(api.rooms.join, { roomCode: tv.roomCode, name })).capability);
+    }
+    await heartbeat(t, caps);
+    const gameId = (await view(t, tv.capability)).room.id as Id<"games">;
+    const room = { t, host: tv.capability, caps, gameId, code: tv.roomCode };
+    await start(room);
+    await describeAll(room, caps.slice(1));
+    await pump(room);
+    await pump(room);
+    await hostNext(room);
+    const asked = await phoneView(room);
+    expect(asked.fights[0]!.walkOn).not.toBeNull();
+    expect(asked).toEqual(await sf(room));
+    expect((await phoneView(room, caps[1])).fights[0]!.walkOn).toBeNull();
+  });
+
+  test("sheets come from their own query, which bets leave alone; phones get them without the voice lines", async () => {
+    const room = await fightRoom(setup(), 2);
+    await start(room);
+    expect((await sheets(room)).map((entry) => entry.champion)).toEqual([null, null, null, null]);
+    await pump(room);
+    await describeAll(room);
+    await pump(room);
+    const live = await sf(room);
+    expect(live.fighters.every((fighter) => fighter.status === "READY")).toBe(true);
+    expect(live.fighters.every((fighter) => fighter.champion === null)).toBe(true);
+
+    const stored = await fighters(room);
+    const full = await sheets(room);
+    expect(full).toEqual(
+      stored.map((fighter) => ({ id: fighter._id, champion: fighter.champion, previous: null })),
+    );
+    for (const [index, { champion }] of (await sheets(room, "controller")).entries()) {
+      const sheet = stored[index]!.champion!;
+      expect(champion).toEqual({
+        ...sheet,
+        temperament: { aggression: 0, caution: 0, showboating: 0 },
+        narration: { walkOn: [], landHit: [], takeHit: [], win: [], lose: [], ringOut: [] },
+      });
+    }
+
+    await pump(room);
+    await hostNext(room);
+    await betAll(room);
+    expect(await sheets(room)).toEqual(full);
+
+    // The old sheet shows only beside the upgrade.
+    await playFight(room);
+    await hostNext(room);
+    await playFight(room);
+    await hostNext(room);
+    await hostNext(room);
+    expect((await phase(room)).phase).toBe("UPGRADE");
+    await describeUpgrades(room);
+    await pump(room, 1_000);
+    const upgraded = await sheets(room);
+    expect(upgraded[0]!.previous).toEqual(full[0]!.champion);
+    expect((await sheets(room, "controller"))[0]!.previous!.narration.win).toEqual([]);
+    await pump(room);
+    expect((await phase(room)).phase).toBe("ROSTER");
+    expect((await sheets(room)).every((entry) => entry.previous === null)).toBe(true);
+  }, 60_000);
+
+  test("a seat left on a finished game keeps its champions after Play again", async () => {
+    const room = await fightRoom(setup(), 2);
+    await throughBuild(room);
+    const champions = await sheets(room);
+    expect(champions.every((entry) => entry.champion !== null)).toBe(true);
+    // Ana walks away long before the end, so her seat stays on the game that ended.
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    await room.t.finishInProgressScheduledFunctions();
+    await heartbeat(room.t, [room.host]);
+    await room.t.mutation(api.engine.end, { capability: room.host });
+    await room.t.mutation(api.rooms.playAgain, { capability: room.host, gameId: room.gameId });
+    const watched = await room.t.query(api.views.watch, { roomCode: room.code });
+    expect(watched.room.gameNumber).toBe(2);
+    expect(
+      await room.t.query(api.slopfight.stage.sheets, { gameId: watched.room.id }),
+    ).toEqual([]);
+
+    const behind = await view(room.t, room.caps[1]!);
+    expect(behind.room).toMatchObject({ gameNumber: 1, next: { gameNumber: 2 } });
+    expect(
+      await room.t.query(api.slopfight.stage.sheets, { gameId: behind.room.id }),
+    ).toEqual(champions);
+  });
+
+  test("neither the phone view nor the sheets query leaks what views hide", async () => {
+    const room = await fightRoom(setup(), 2);
+    await start(room);
+    await pump(room);
+    mock.forge = () => ({ ok: true, result: kit.rejectResult(), calls: [] });
+    await describeAll(room, [room.host]);
+    await pump(room);
+    expect((await phoneView(room)).fighters[0]!.rejection?.reason).toBeTruthy();
+    expect((await phoneView(room, room.caps[1])).fighters[0]!.rejection).toBeNull();
+    for (const entry of await sheets(room)) {
+      expect(Object.keys(entry).toSorted()).toEqual(["champion", "id", "previous"]);
+    }
+    expect((await sheets(room))[0]!.champion).toBeNull();
+
+    mock.forge = null;
+    await describeAll(room);
+    await pump(room);
+    await pump(room);
+    await hostNext(room);
+    await pump(room, 1_000);
+    expect((await phase(room)).phase).toBe("FACE_OFF");
+    // The sim may have run already, but bets are open.
+    for (const mode of [await phoneView(room), await sf(room)]) {
+      expect(mode.fights[0]).toMatchObject({
+        revealed: false,
+        seed: null,
+        outcome: null,
+        startsAt: null,
+        awards: null,
+      });
+    }
+    await expect(
+      room.t.query(api.views.room, { capability: "nope", surface: "controller" }),
+    ).rejects.toThrow();
   });
 });
 
@@ -817,6 +1002,8 @@ describe("read amplification", () => {
     expect(replayed.outcome?.events).toEqual(playing.outcome?.events);
     expect(replayed.outcome?.healthTimeline).toEqual(playing.outcome?.healthTimeline);
     expect(replayed.sheets?.A.name).toBeTruthy();
+    // The recap has no other query to read, so it carries the full sheets.
+    expect(recap.view.mode.fighters[0]!.champion?.narration.win).toHaveLength(2);
     expect(recap.view.mode.doodles).not.toBeNull();
   });
 });

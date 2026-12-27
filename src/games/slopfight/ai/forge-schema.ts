@@ -11,7 +11,7 @@
 
 import { z } from "zod";
 import { MOVE_COUNT, POWER_SUM, STAT_SUM } from "../constants";
-import { ForgeChampionSchema, ForgeResultSchema, MoveSchema, PartSchema } from "../sheet";
+import { ForgeChampionSchema, ForgeResultSchema, MoveSchema, PartSchema } from "../sheet-schema";
 import { FINISHES } from "../vocab";
 
 const LINE_WORDS = 8;

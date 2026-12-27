@@ -2,7 +2,9 @@
 
 import { Component, type ReactNode } from "react";
 import Link from "next/link";
+import { forgetFailedGameUis, loadGameUi } from "@/games/ui-registry";
 import { getConvexErrorMessage } from "@/lib/convex-errors";
+import { normalizeRoomCodeValue } from "@/lib/room-code";
 import { RoomProvider } from "./context";
 import { clearRoomSession, useStoredRoomSession } from "./session";
 
@@ -35,6 +37,10 @@ class RoomErrorBoundary extends Component<
 
   static getDerivedStateFromError(error: Error) {
     return { error };
+  }
+
+  componentDidCatch() {
+    forgetFailedGameUis();
   }
 
   render() {
@@ -83,14 +89,18 @@ class RoomErrorBoundary extends Component<
 export function RoomGate({
   code,
   allowSpectator,
+  surface,
   children,
 }: {
   code: string;
   allowSpectator: boolean;
+  surface?: "controller";
   children: ReactNode;
 }) {
-  const roomCode = code.trim().toUpperCase();
+  const roomCode = normalizeRoomCodeValue(code);
   const stored = useStoredRoomSession(roomCode);
+  // The seat already names the game, so its screens load alongside the room.
+  if (stored) void loadGameUi(stored.gameType);
   if (stored === undefined) return <RoomSpinner />;
   if (!stored && !allowSpectator) {
     return (
@@ -112,6 +122,7 @@ export function RoomGate({
       <RoomProvider
         roomCode={roomCode}
         capability={stored?.capability ?? null}
+        surface={surface}
         fallback={<RoomSpinner />}
       >
         {children}

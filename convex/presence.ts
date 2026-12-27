@@ -4,9 +4,9 @@ import { requireViewer } from "./capabilities";
 import { roomPresence } from "./components";
 import { maintainFromHeartbeat } from "./engine";
 import { presenceUserId } from "./roster";
+import { MAX_HEARTBEAT_INTERVAL_MS } from "../src/games/core/constants";
 
 const MIN_INTERVAL_MS = 2_000;
-const MAX_INTERVAL_MS = 30_000;
 const TAB_ID_PATTERN = /^[0-9a-f-]{16,64}$/iu;
 
 /**
@@ -20,7 +20,7 @@ export const heartbeat = mutation({
     if (
       !Number.isInteger(args.interval) ||
       args.interval < MIN_INTERVAL_MS ||
-      args.interval > MAX_INTERVAL_MS ||
+      args.interval > MAX_HEARTBEAT_INTERVAL_MS ||
       !TAB_ID_PATTERN.test(args.tabId)
     ) {
       throw new ConvexError("Invalid presence heartbeat");

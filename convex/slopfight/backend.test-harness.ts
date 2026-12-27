@@ -135,6 +135,34 @@ export async function sf(room: Room, capability = room.host) {
   return current;
 }
 
+/** The champion sheets, which live views leave to stage.sheets. */
+export async function sheets(room: Room, surface?: "controller") {
+  return room.t.query(api.slopfight.stage.sheets, { gameId: room.gameId, surface });
+}
+
+/** Reads one page of a fighter's drawing; `endCursor` re-reads a page a client already holds. */
+export async function strokePage(
+  room: Room,
+  fighterId: Id<"slopFightFighters">,
+  cursor: string | null = null,
+  endCursor?: string,
+) {
+  return room.t.query(api.slopfight.stage.strokes, {
+    roomCode: room.code,
+    fighterId,
+    paginationOpts: { numItems: 32, cursor, endCursor },
+  });
+}
+
+/** Every page of a fighter's drawing, loaded one after another as a stage does. */
+export async function strokePages(room: Room, fighterId: Id<"slopFightFighters">) {
+  const pages = [await strokePage(room, fighterId)];
+  while (!pages.at(-1)!.isDone) {
+    pages.push(await strokePage(room, fighterId, pages.at(-1)!.continueCursor));
+  }
+  return pages;
+}
+
 export async function phase(room: Room) {
   return (await view(room.t, room.host)).room;
 }

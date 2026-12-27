@@ -4,6 +4,7 @@ import { GAME_META } from "@/games/meta";
 import type { GameUi } from "@/room/game-ui";
 import { modeOf, type RoomView } from "@/room/context";
 import { roundMultiplier } from "../scoring";
+import { tutorial } from "../tutorial/entry";
 import { Controller } from "./controller";
 import { currentPrompt } from "./data";
 import { SloplashStageEffects } from "./narrator";
@@ -24,6 +25,7 @@ export const sloplashUi: GameUi = {
     "Vote for the funnier one",
     "Every vote = 100 points",
   ],
+  tutorial,
   ambient: "pixels",
   Stage,
   Controller,

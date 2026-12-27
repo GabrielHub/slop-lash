@@ -176,7 +176,8 @@ export async function sloplashView(
 
   if (isFinal) {
     const rounds = await Promise.all(allRounds.map((round) => revealedRound(ctx, round)));
-    return { ...base, round: rounds.at(-1) ?? null, rounds };
+    // `rounds` already ends with the last round.
+    return { ...base, round: null, rounds };
   }
   if (!bundle) return { ...base, round: null, rounds: [] };
 

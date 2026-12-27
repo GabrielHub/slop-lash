@@ -2,6 +2,7 @@
 
 import { GAME_META } from "@/games/meta";
 import type { GameUi } from "@/room/game-ui";
+import { tutorial } from "../tutorial/entry";
 import { SlopfightController, SlopfightHostExtras, SlopfightLobbyExtra } from "./controller";
 import { advanceLabel, needsInput, phaseLabel } from "./labels";
 import { SlopfightStage } from "./stage";
@@ -15,6 +16,7 @@ export const slopfightUi: GameUi = {
   theme: GAME_META.SLOPFIGHT.theme,
   tagline: GAME_META.SLOPFIGHT.tagline,
   howTo: ["Draw or describe a champion", "Bet on every fight", "Add one thing, win it all"],
+  tutorial,
   ambient: "confetti",
   Stage: SlopfightStage,
   Controller: SlopfightController,

@@ -1,9 +1,11 @@
+import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
 import { query, type QueryCtx } from "../_generated/server";
 import { findGameByCode } from "../roster";
 import { CHAMPIONS } from "../../src/games/slopfight/constants";
-import { findHype, loadFighterStrokeRows } from "./data";
-import { partValidator, strokeBatchFields } from "./tables";
+import { findHype, loadFighters } from "./data";
+import { championValidator, partValidator, strokeBatchFields } from "./tables";
+import { fighterSheets } from "./view";
 
 // The stage's own subscriptions (build plan decision 5): the heavy, fast-moving
 // data that stays out of `views.room`, so phones drawing at 4 Hz, forges
@@ -11,6 +13,7 @@ import { partValidator, strokeBatchFields } from "./tables";
 // client. Like `views.watch`, they take the room code: a TV watches without a
 // seat. They carry only what the shared screen shows anyway, and each reads
 // its own small table, never the fighter rows and their champion sheets.
+// `sheets` is the exception: every screen reads it, by the game it is viewing.
 
 async function stageGame(ctx: QueryCtx, roomCode: string) {
   const game = await findGameByCode(ctx, roomCode);
@@ -18,26 +21,67 @@ async function stageGame(ctx: QueryCtx, roomCode: string) {
 }
 
 /**
+ * Each fighter's champion, and its old sheet beside an upgrade. Apart from the
+ * room view, which every bet and phase change resends: sheets change only when
+ * a forge lands. Keyed by the game a screen shows, not the room code, so a
+ * seat left behind by "Play again" keeps its champions. It carries what
+ * `views.watch` would; `surface` trims it for phones, as `views.room` does.
+ */
+export const sheets = query({
+  args: { gameId: v.id("games"), surface: v.optional(v.literal("controller")) },
+  returns: v.array(
+    v.object({
+      id: v.id("slopFightFighters"),
+      champion: v.union(championValidator, v.null()),
+      previous: v.union(championValidator, v.null()),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const game = await ctx.db.get("games", args.gameId);
+    if (!game) return [];
+    const fighters = await loadFighters(ctx, game._id);
+    return fighters.map((fighter) => ({
+      id: fighter._id,
+      ...fighterSheets(fighter, game, args.surface ? "phone" : "stage"),
+    }));
+  },
+});
+
+/**
  * One champion's stroke batches, every layer, in layer then seq order, for
- * its easel. The stage subscribes once per fighter, so a batch re-reads and
- * resends only its drawer's rows, never the other three doodles.
+ * its easel. The stage subscribes once per fighter and page, so a batch
+ * re-reads and resends only the end of its drawer's doodle.
  */
 export const strokes = query({
-  args: { roomCode: v.string(), fighterId: v.id("slopFightFighters") },
-  returns: v.array(v.object({ id: v.id("slopFightStrokes"), ...strokeBatchFields })),
+  args: {
+    roomCode: v.string(),
+    fighterId: v.id("slopFightFighters"),
+    paginationOpts: paginationOptsValidator,
+  },
+  returns: paginationResultValidator(
+    v.object({ id: v.id("slopFightStrokes"), ...strokeBatchFields }),
+  ),
   handler: async (ctx, args) => {
     const game = await stageGame(ctx, args.roomCode);
-    if (!game) return [];
-    const rows = await loadFighterStrokeRows(ctx, args.fighterId);
-    return rows
-      .filter((row) => row.gameId === game._id)
-      .map((row) => ({
-        id: row._id,
-        fighterId: row.fighterId,
-        layer: row.layer,
-        seq: row.seq,
-        strokes: row.strokes,
-      }));
+    if (!game) return { page: [], isDone: true, continueCursor: "" };
+    const rows = await ctx.db
+      .query("slopFightStrokes")
+      .withIndex("by_fighterId_and_layer_and_seq", (index) =>
+        index.eq("fighterId", args.fighterId),
+      )
+      .paginate(args.paginationOpts);
+    return {
+      ...rows,
+      page: rows.page
+        .filter((row) => row.gameId === game._id)
+        .map((row) => ({
+          id: row._id,
+          fighterId: row.fighterId,
+          layer: row.layer,
+          seq: row.seq,
+          strokes: row.strokes,
+        })),
+    };
   },
 });
 

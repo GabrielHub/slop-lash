@@ -3,7 +3,6 @@ import { ARENAS } from "./arenas";
 import { FINISH_EFFECTS, finishSpeed } from "./finishes";
 import {
   BRAIN_FLAGS,
-  MatchupNoteSchema,
   MODIFIER_KEYS,
   MODIFIER_SPECS,
   NOTE_FAVOR_CAP,
@@ -16,6 +15,7 @@ import {
   type MatchupNote,
   type ModifierKey,
 } from "./modifiers";
+import { MatchupNoteSchema } from "./modifiers-schema";
 import type { BodyPlan, Champion, Trait } from "./sheet";
 import { TRAITS } from "./vocab";
 

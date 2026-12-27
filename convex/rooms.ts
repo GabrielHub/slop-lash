@@ -19,6 +19,7 @@ import { createRoomCode, normalizePlayerName, normalizeRoomCode } from "./roomIn
 import { findGameByCode, insertPlayer, loadActivePlayers, loadPresence } from "./roster";
 import { gameTypeValidator, matchSlopIdentityValidator, ttsModeValidator } from "./validators";
 import type { GameType } from "../src/games/core/types";
+import { GAME_META } from "../src/games/meta";
 import { FREE_PLAY_WRITER_MODEL_ID, getFreePlayAiPlayersError } from "../src/lib/free-play";
 import { getModelByModelId, selectUniqueModelsByProvider } from "../src/lib/models";
 
@@ -109,12 +110,9 @@ export const create = action({
         throw new ConvexError("Pick a model to play the MatchSlop persona");
       }
     }
-    if (args.gameType === "QUIZSLOP" && aiModelIds.length > 0) {
-      throw new ConvexError("QuizSlop does not have AI players");
-    }
-    // SlopFight's house champions are fighters the mode creates, not seats.
-    if (args.gameType === "SLOPFIGHT" && aiModelIds.length > 0) {
-      throw new ConvexError("SlopFight does not have AI players");
+    const meta = GAME_META[args.gameType];
+    if (!meta.supportsAiPlayers && aiModelIds.length > 0) {
+      throw new ConvexError(`${meta.name} does not have AI players`);
     }
     if (
       args.totalRounds !== undefined &&
@@ -137,8 +135,7 @@ export const create = action({
 
     const secret = createCapabilitySecret();
     const capabilityHash = await hashCapabilitySecret(secret);
-    const narrated = args.gameType === "SLOPLASH" || args.gameType === "SLOPFIGHT";
-    const ttsMode = narrated ? (args.ttsMode ?? "OFF") : "OFF";
+    const ttsMode = meta.supportsNarrator ? (args.ttsMode ?? "OFF") : "OFF";
     for (let attempt = 0; attempt < MAX_ROOM_CODE_ATTEMPTS; attempt += 1) {
       const roomCode = createRoomCode();
       const result:

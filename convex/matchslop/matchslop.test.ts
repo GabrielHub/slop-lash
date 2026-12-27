@@ -507,6 +507,25 @@ describe("MatchSlop rules", () => {
     expect(await stateOf(t, previousId)).toEqual(previous);
   });
 
+  test("the view leaves out what the persona's profile keeps on the server", async () => {
+    const t = setup();
+    const room = await createRoom(t);
+    await drainJobs(t);
+    const current = await view(t, room.host.capability);
+    const stored = (await stateOf(t, current.room.id))!.profile!;
+    expect(stored).toHaveProperty("backstory");
+    if (current.mode.kind !== "MATCHSLOP") throw new Error("wrong mode");
+    const { displayName, age, location, bio, tagline, prompts } = stored;
+    expect(current.mode.persona.profile).toEqual({
+      displayName,
+      age,
+      location,
+      bio,
+      tagline,
+      prompts,
+    });
+  });
+
   test("a room never meets the same persona twice while unplayed seeds remain", async () => {
     const profilePrompts: string[] = [];
     const previousProfile = script.lines.profile;

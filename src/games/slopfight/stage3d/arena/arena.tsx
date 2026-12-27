@@ -13,6 +13,7 @@ import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import { BoxGeometry, Group, Mesh, Vector3, type Material, type Object3D, type ShaderMaterial } from "three";
+import { assetUrl } from "@/lib/asset-url";
 import { ARENA_IDS, ARENAS, platformColliders, type ArenaId } from "../../arenas";
 import { StageBoundary } from "../boundary";
 import { TOY_COLOR_VALUES } from "../../vocab";
@@ -28,9 +29,9 @@ import { StormFx } from "./storm";
 import { createFloodSheet, createRippleMaterial, createWaterMaterial } from "./water";
 
 export const ARENA_FILES: Readonly<Record<ArenaId, string>> = {
-  FLOODED_GARAGE: "/models/slopfight/garage.glb",
-  KITCHEN_COUNTER: "/models/slopfight/kitchen.glb",
-  ROOFTOP: "/models/slopfight/rooftop.glb",
+  FLOODED_GARAGE: assetUrl("/models/slopfight/garage.glb"),
+  KITCHEN_COUNTER: assetUrl("/models/slopfight/kitchen.glb"),
+  ROOFTOP: assetUrl("/models/slopfight/rooftop.glb"),
 };
 
 const available = new Map<ArenaId, Promise<boolean>>();

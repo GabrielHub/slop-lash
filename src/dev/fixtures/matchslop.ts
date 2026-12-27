@@ -43,8 +43,6 @@ const PORTRAIT_URL =
 
 const NORA: Profile = {
   displayName: "Nora",
-  backstory: "Tattoo apprentice who reads tarot for her regulars and fixes bikes for fun.",
-  appearance: "Bleached buzzcut, oil-stained denim jacket, a tin of anchovies in one pocket.",
   age: 29,
   location: "Echo Park",
   bio: "Tarot decks, bike grease, and the kind of confidence that gets you banned from trivia night.",
@@ -66,12 +64,6 @@ const NORA: Profile = {
       answer: "You can commit to a bit longer than a situationship.",
     },
   ],
-  details: {
-    job: "Tattoo Apprentice",
-    school: "CalArts",
-    height: "5'6\"",
-    languages: ["English", "Spanish"],
-  },
 };
 
 /** Nora with every answer at the 100-character cap. */

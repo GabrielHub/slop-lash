@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { use, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GAME_META } from "@/games/meta";
 import { useAwake } from "@/hooks/use-awake";
 import type { GameType } from "@/games/core/types";
@@ -9,7 +9,7 @@ import { resetAmbient, setAmbient } from "@/lib/ambient-events";
 import { activateAudio } from "@/lib/sounds";
 import { TutorialLiveContext } from "@/tutorial/live";
 import { TutorialPlayer, type PlayerControl } from "@/tutorial/player";
-import { TUTORIALS } from "@/tutorial/registry";
+import { loadTutorial } from "@/tutorial/registry";
 import { chaptersOf } from "@/tutorial/timeline";
 import { livePreview } from "./live-preview";
 
@@ -55,7 +55,7 @@ export function HowToPlay({
   captions: boolean;
   live: number | null;
 }) {
-  const entry = TUTORIALS[game];
+  const entry = use(loadTutorial(game));
   const meta = GAME_META[game];
   const duration = entry.timing.durationMs / 1000;
   const chapters = chaptersOf(entry.script, entry.timing);

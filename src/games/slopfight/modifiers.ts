@@ -9,7 +9,7 @@
 // - flat: amount added (self-damage +15 HP per hit taken);
 // - flag: any value above 0 turns it on.
 
-import { z } from "zod";
+import type { z } from "zod";
 import {
   ARENAS,
   matchesCondition,
@@ -19,6 +19,7 @@ import {
 } from "./arenas";
 import { MATCHUP_NOTES_MAX, NOTE_REASON_MAX } from "./constants";
 import { finishSpeed } from "./finishes";
+import type { MatchupNoteSchema } from "./modifiers-schema";
 import { cleanText, type Champion } from "./sheet";
 import type { Trait } from "./vocab";
 
@@ -255,15 +256,6 @@ export const BRAIN_FLAGS = [
   "berserkWhenLow",
 ] as const;
 export type BrainFlag = (typeof BRAIN_FLAGS)[number];
-
-export const BRAIN_FLAG_INFO = {
-  retreatsWhenLow: "Backs away from the fight when its health is low.",
-  neverRetreats: "Never backs off at low health (wins over retreatsWhenLow).",
-  showboatsAfterHit: "Poses after landing a hit, leaving a real opening.",
-  erratic: "Extra seeded noise on timing and move choice, on top of Chaos.",
-  slowStarter: "Dozes through the first seconds before it engages.",
-  berserkWhenLow: "Aggression jumps when its health is low.",
-} as const satisfies Record<BrainFlag, string>;
 
 // ---------------------------------------------------------------------------
 // Trait effects
@@ -529,19 +521,6 @@ export function formatEffect(effect: ModifierEffect): string {
 
 export type Side = "A" | "B";
 
-/** Model-facing: no numeric constraints (the decoder does not enforce them); code clamps. */
-export const MatchupNoteSchema = z.object({
-  side: z.enum(["A", "B"]),
-  modifies: z.enum(MODIFIER_KEYS),
-  value: z
-    .number()
-    .describe(
-      "Power keys: points, -2 to 2. reach: -1 to 1. Multiplier keys (damageDealt, damageTaken, knockbackDealt, knockbackTaken, speed, staggerResist, hurtbox): percent change, -30 to 30. selfDamageOnHitTaken: HP per hit, -15 to 15. Immunity flags: 1",
-    ),
-  reason: z
-    .string()
-    .describe(`At most ${NOTE_REASON_MAX} characters, citing a trait, the item or the arena`),
-});
 export type MatchupNote = z.infer<typeof MatchupNoteSchema>;
 
 /**

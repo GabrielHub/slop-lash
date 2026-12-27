@@ -4,7 +4,7 @@ import { resolveModifiers } from "../../src/games/slopfight/modifiers";
 import { PARTS_MAX } from "../../src/games/slopfight/constants";
 import type { Champion } from "../../src/games/slopfight/sheet";
 import type { BodyPlan } from "../../src/games/slopfight/vocab";
-import { podium, seedOrder, TOTAL_FIGHTS } from "../../src/games/slopfight/tournament";
+import { podium, seedOrder } from "../../src/games/slopfight/tournament";
 import {
   championOf,
   FIGHT_PHASES,
@@ -23,10 +23,18 @@ import type { FightResult, StoredOutcome } from "./tables";
 
 // What one viewer sees of a SlopFight game. Kept small: no strokes, streamed
 // parts or typing while the game runs (stage.ts serves those to the stage
-// only), and no fight replay but the one in play: a live view reads that
-// fight's event log and nothing else's. The recap reads every replay and
-// doodle. The seed and the outcome of a fight reach clients only once its
-// FIGHT starts, after bets close. A rejection reaches only its owner.
+// only), no champion sheets (stage.sheets serves those to every screen), and
+// no fight replay but the one in play: a live view reads that fight's event
+// log and nothing else's. The recap reads every sheet, replay and doodle. The
+// seed and the outcome of a fight reach clients only once its FIGHT starts,
+// after bets close. A rejection reaches only its owner.
+
+/**
+ * Who a view is for. "phone" is a seat's controller screen, which draws no
+ * stage: what only the stage shows goes out empty. "recap" is the results
+ * page, which carries what live rooms leave out.
+ */
+export type ViewScope = "stage" | "phone" | "recap";
 
 const MAX_BETS = 128;
 
@@ -71,9 +79,37 @@ function forgeParts(fighter: Fighter) {
   return { streamed: 0, target: forgePartTarget(0, null, previous?.parts.length ?? null) };
 }
 
-function fighterView(fighter: Fighter, game: Doc<"games">, viewerId: Id<"players"> | null) {
-  const mine = viewerId !== null && fighter.ownerId === viewerId;
+/** A sheet as phones get it: what the stage's Voice speaks and the sim's brain reads stay empty. */
+function phoneSheet(champion: Champion): Champion {
+  return {
+    ...champion,
+    temperament: { aggression: 0, caution: 0, showboating: 0 },
+    narration: { walkOn: [], landHit: [], takeHit: [], win: [], lose: [], ringOut: [] },
+  };
+}
+
+/** A fighter's sheets as clients see them. */
+export function fighterSheets(fighter: Fighter, game: Doc<"games">, scope: ViewScope) {
   const showPrevious = game.round > 1 && UPGRADE_PHASES.has(game.phase);
+  const sheet = (champion: Champion | null) =>
+    champion && scope === "phone" ? phoneSheet(champion) : champion;
+  return {
+    /** The current sheet; during an upgrade forge it is still the old one. */
+    champion: sheet(championOf(fighter)),
+    previous: showPrevious ? sheet(fighter.previous ?? null) : null,
+  };
+}
+
+/** Live views carry no sheets, a third of their bytes: the client merges stage.sheets in here. */
+const NO_SHEETS: ReturnType<typeof fighterSheets> = { champion: null, previous: null };
+
+function fighterView(
+  fighter: Fighter,
+  game: Doc<"games">,
+  viewerId: Id<"players"> | null,
+  scope: ViewScope,
+) {
+  const mine = viewerId !== null && fighter.ownerId === viewerId;
   return {
     id: fighter._id,
     slot: fighter.slot,
@@ -81,11 +117,7 @@ function fighterView(fighter: Fighter, game: Doc<"games">, viewerId: Id<"players
     ownerId: fighter.ownerId,
     status: fighter.status,
     inputKind: fighter.inputKind,
-    /** The current sheet; during an upgrade forge it is still the old one. */
-    champion: championOf(fighter),
-    previous: showPrevious ? (fighter.previous ?? null) : null,
-    /** What the description said, once it became a champion. */
-    text: fighter.status === "READY" ? fighter.text : null,
+    ...(scope === "recap" ? fighterSheets(fighter, game, scope) : NO_SHEETS),
     /** The latest forge: what it is for, the version it makes, when it started. */
     forge: fighter.forge ?? null,
     /** Why the last forge failed on both models; the stage says so honestly. */
@@ -147,9 +179,16 @@ function isRevealed(fight: Fight, game: Doc<"games">) {
   );
 }
 
-/** The outcome as clients read it: the log comes from the replay, when this view read it. */
-function outcomeOf(result: FightResult, replay: Replay | null): StoredOutcome {
-  return { ...result, events: replay?.events ?? [], healthTimeline: replay?.healthTimeline ?? [] };
+/**
+ * The outcome as clients read it: the log comes from the replay, when this
+ * view read it. A phone draws the health bars but never the events.
+ */
+function outcomeOf(result: FightResult, replay: Replay | null, scope: ViewScope): StoredOutcome {
+  return {
+    ...result,
+    events: scope === "phone" ? [] : (replay?.events ?? []),
+    healthTimeline: replay?.healthTimeline ?? [],
+  };
 }
 
 /**
@@ -164,11 +203,13 @@ function fightView(
   sheets: Map<Id<"slopFightFighters">, Champion | null>,
   viewerId: Id<"players"> | null,
   replay: Replay | null,
-  recap: boolean,
+  scope: ViewScope,
 ) {
+  const recap = scope === "recap";
+  const phone = scope === "phone";
   const current = isCurrent(fight, game);
   const revealed = isRevealed(fight, game);
-  const outcome = revealed && fight.outcome ? outcomeOf(fight.outcome, replay) : null;
+  const outcome = revealed && fight.outcome ? outcomeOf(fight.outcome, replay, scope) : null;
   return {
     id: fight._id,
     round: fight.round,
@@ -181,9 +222,9 @@ function fightView(
     isThirdPlace: fight.isThirdPlace,
     /** PENDING while the matchup call runs; FAILED means no notes. */
     matchup: fight.matchup,
-    notes: fight.notes ?? [],
-    applied: current || recap ? appliedNotes(fight, replay, sheets) : [],
-    walkOn: fight.walkOn ?? null,
+    notes: phone ? [] : (fight.notes ?? []),
+    applied: !phone && (current || recap) ? appliedNotes(fight, replay, sheets) : [],
+    walkOn: phone ? null : (fight.walkOn ?? null),
     /** Final snapshot; live crowd pulses come from stage.hype without invalidating this view. */
     hype: fight.hype,
     /** Bets are public: who backed which side (avatars fly to their pick). */
@@ -194,7 +235,7 @@ function fightView(
     /** This viewer's bet. */
     mine: bets.find((bet) => bet.playerId === viewerId)?.side ?? null,
     revealed,
-    seed: revealed ? fight.seed : null,
+    seed: revealed && !phone ? fight.seed : null,
     /** Server time of the sim's t = 0, from FIGHT on. */
     startsAt: revealed ? (fight.startsAt ?? null) : null,
     outcome,
@@ -207,7 +248,7 @@ function fightView(
      * runs, the fighters' current sheets are the ones in play.
      */
     sheets: recap ? (replay?.sheets ?? null) : null,
-    recapLine: revealed ? (fight.recapLine ?? null) : null,
+    recapLine: revealed && !phone ? (fight.recapLine ?? null) : null,
   };
 }
 
@@ -239,16 +280,17 @@ async function loadViewReplays(
 }
 
 /**
- * `recap`: the recap page's view of a finished game, with every replay and
- * doodle. Live rooms (finished ones included) never read those; the stage
- * reads strokes from stage.strokes.
+ * The recap's view of a finished game has every sheet, replay and doodle. Live
+ * rooms (finished ones included) never read those; the stage reads strokes
+ * from stage.strokes.
  */
 export async function slopfightView(
   ctx: QueryCtx,
   game: Doc<"games">,
   viewerId: Id<"players"> | null,
-  recap = false,
+  scope: ViewScope = "stage",
 ) {
+  const recap = scope === "recap";
   const [state, fighters, fights, bets] = await Promise.all([
     loadState(ctx, game._id),
     loadFighters(ctx, game._id),
@@ -271,7 +313,7 @@ export async function slopfightView(
       sheets,
       viewerId,
       replays.find((replay) => replay.fightId === fight._id) ?? null,
-      recap,
+      scope,
     ),
   );
   const current = fightViews.find(
@@ -281,7 +323,8 @@ export async function slopfightView(
       fight.round === game.round &&
       fight.step === game.step,
   );
-  const standings = state
+  // The stage's scoreboard; phones rank players by points themselves.
+  const standings = state && scope !== "phone"
     ? seedOrder(
         fighters.map((fighter) => ({
           id: fighter._id,
@@ -306,17 +349,14 @@ export async function slopfightView(
     /** Tonight's arenas in play order; the Final round is the third. Empty in the lobby. */
     arenas: state?.arenas ?? [],
     round: game.round,
-    totalFights: state?.totalFights ?? TOTAL_FIGHTS,
     myFighterId:
       fighters.find((fighter) => viewerId !== null && fighter.ownerId === viewerId)?._id ?? null,
-    fighters: fighters.map((fighter) => fighterView(fighter, game, viewerId)),
+    fighters: fighters.map((fighter) => fighterView(fighter, game, viewerId, scope)),
     /** Every fight created so far (a round's fights appear at the standings before it). */
     fights: fightViews,
     currentFightId: current?.id ?? null,
     /** Fighters best first by record (wins, then health left), as the Final is seeded. */
     standings,
-    /** Round 3's seeding once the qualifiers are over, best first. */
-    seeding: state?.seeding ?? null,
     /** Final winner, runner-up, third, fourth, once round 3 is fought. */
     podium: placed,
     /** A forge failed on both models and the Foundry waits for the host's retry. */
@@ -326,5 +366,3 @@ export async function slopfightView(
     doodles,
   };
 }
-
-export type SlopfightView = Awaited<ReturnType<typeof slopfightView>>;

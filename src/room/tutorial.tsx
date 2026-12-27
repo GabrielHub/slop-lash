@@ -11,10 +11,10 @@ import { SPRING, press } from "@/lib/animations";
 import { preloadAudio } from "@/lib/sounds";
 import { TutorialLiveContext, type TutorialLive } from "@/tutorial/live";
 import { CaptionBelow, TutorialPlayer } from "@/tutorial/player";
-import { TUTORIALS } from "@/tutorial/registry";
 import type { TutorialEntry, TutorialPractice } from "@/tutorial/spec";
 import { chaptersOf, clamp, cuesFor } from "@/tutorial/timeline";
 import { useRoom, useRoomAction, useServerNow } from "./context";
+import { useGameUi } from "./game-ui-context";
 import { useHostActions, hostName } from "./host-actions";
 import { useStageKey } from "./host-dock";
 import { buzz } from "./moment/buzz";
@@ -36,9 +36,9 @@ export interface TutorialRun {
  */
 export function useTutorialRun(): TutorialRun | null {
   const { view, clockOffsetMs } = useRoom();
-  const { status, gameType, tutorialStartedAt } = view.room;
+  const { status, tutorialStartedAt } = view.room;
   const startedAt = status === "LOBBY" ? tutorialStartedAt : null;
-  const entry = TUTORIALS[gameType];
+  const entry = useGameUi().tutorial;
   const zero = startedAt === null ? null : startedAt - clockOffsetMs;
   const releaseAt = zero === null ? null : zero + entry.timing.durationMs + END_HOLD_MS;
   const subscribe = useMemo(
@@ -65,14 +65,14 @@ export function useTutorialRun(): TutorialRun | null {
  */
 export function useTutorialWarmup(sound: boolean) {
   const { view } = useRoom();
-  const { status, gameType, tutorial, tutorialStartedAt } = view.room;
+  const entry = useGameUi().tutorial;
+  const { status, tutorial, tutorialStartedAt } = view.room;
   const warm = status === "LOBBY" && tutorial && tutorialStartedAt === null;
   useEffect(() => {
     if (!warm) return;
-    const entry = TUTORIALS[gameType];
     void entry.load().then((scene) => scene.preload?.());
     if (sound && entry.timing.audio) preloadAudio(entry.timing.audio, "tutorial voice");
-  }, [warm, sound, gameType]);
+  }, [warm, sound, entry]);
 }
 
 /** The room's seats as the video sees them: who is playing and what they answered. */

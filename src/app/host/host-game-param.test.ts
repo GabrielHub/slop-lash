@@ -12,12 +12,8 @@ describe("parseHostGameParam", () => {
     expect(parseHostGameParam(" quizslop ")).toBe("QUIZSLOP");
   });
 
-  it("takes the first of repeated params", () => {
-    expect(parseHostGameParam(["MATCHSLOP", "QUIZSLOP"])).toBe("MATCHSLOP");
-  });
-
   it("falls back to SlopLash for a missing or unknown game", () => {
-    expect(parseHostGameParam(undefined)).toBe("SLOPLASH");
+    expect(parseHostGameParam(null)).toBe("SLOPLASH");
     expect(parseHostGameParam("")).toBe("SLOPLASH");
     expect(parseHostGameParam("JACKBOX")).toBe("SLOPLASH");
   });

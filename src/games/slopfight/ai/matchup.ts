@@ -4,11 +4,11 @@ import { runStructured } from "@/lib/ai/run";
 import type { ArenaId } from "../arenas";
 import { MATCHUP_NOTES_MAX, NARRATION_LINE_MAX, NOTE_REASON_MAX } from "../constants";
 import {
-  MatchupNoteSchema,
   MODIFIER_SPECS,
   resolveModifiers,
   type MatchupNote,
 } from "../modifiers";
+import { MatchupNoteSchema } from "../modifiers-schema";
 import { cleanText, type Champion } from "../sheet";
 import { MATCHUP_PROMPT_VERSION, matchupInstructions, matchupPrompt } from "./matchup-prompt";
 import { callSettings, modelText, withFallback, type AiOutcome, type CallOptions } from "./shared";

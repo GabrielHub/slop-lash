@@ -302,7 +302,6 @@ describe("SlopLash AI ballots", () => {
         roomCode: host.roomCode,
         phaseGeneration: (await room(t, host.capability)).phaseGeneration,
         promptId: live.id,
-        capability: host.capability,
       }),
     ).toEqual([]);
 
@@ -642,6 +641,8 @@ describe("SlopLash ending early", () => {
     expect(final.players.reduce((sum, p) => sum + p.score, 0)).toBe(
       responses.reduce((sum, r) => sum + r.pointsEarned, 0),
     );
+    // A finished game carries every round once.
+    expect(final.mode).toMatchObject({ round: null, rounds: [{ number: 1 }] });
   });
 
   test("ending mid-writing forfeits the blanks and pays the walkovers", async () => {
@@ -853,21 +854,21 @@ describe("SlopLash rules", () => {
     await react(voter!, first!.id);
     await react(voter!, first!.id, "fire");
 
-    // Live and anonymous: everyone sees the floats, only the sender sees them as theirs.
-    const live = async (capability: string) => {
-      const current = await room(t, capability);
-      return t.query(api.sloplash.reactions.live, {
-        capability,
-        roomCode: current.code,
-        phaseGeneration: current.phaseGeneration,
-        promptId: prompt.id,
-      });
+    // Live and anonymous: the stage floats them all, only the sender's phone gets them back.
+    const open = await room(t, voter!);
+    const feed = {
+      roomCode: open.code,
+      phaseGeneration: open.phaseGeneration,
+      promptId: prompt.id,
     };
-    expect((await live(voter!)).map((r) => [r.emoji, r.mine])).toEqual([
-      ["laugh", true],
-      ["fire", true],
+    expect((await t.query(api.sloplash.reactions.live, feed)).map((r) => r.emoji)).toEqual([
+      "laugh",
+      "fire",
     ]);
-    expect((await live(other!)).every((r) => !r.mine)).toBe(true);
+    const sentBy = (capability: string) =>
+      t.query(api.sloplash.reactions.mine, { ...feed, capability });
+    expect((await sentBy(voter!)).toSorted()).toEqual(["fire", "laugh"]);
+    expect(await sentBy(other!)).toEqual([]);
     expect(
       (await mode(t, other!)).round!.prompts.find((p) => p.id === prompt.id)!.liveReactions,
     ).toEqual([]);

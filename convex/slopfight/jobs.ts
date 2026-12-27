@@ -8,7 +8,8 @@ import {
   NARRATION_LINE_MAX,
   NOTE_REASON_MAX,
 } from "../../src/games/slopfight/constants";
-import { MatchupNoteSchema, type MatchupNote } from "../../src/games/slopfight/modifiers";
+import type { MatchupNote } from "../../src/games/slopfight/modifiers";
+import { MatchupNoteSchema } from "../../src/games/slopfight/modifiers-schema";
 import { cleanText, type Champion } from "../../src/games/slopfight/sheet";
 import { getAiTask } from "../../src/lib/ai/tasks";
 import { decodeXmlEntities } from "../../src/lib/ai/xml";

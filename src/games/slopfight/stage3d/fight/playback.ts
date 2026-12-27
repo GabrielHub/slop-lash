@@ -6,7 +6,9 @@
 import { ARENAS, dryHalfAt, finaleFor, finaleStrengthAt, floodedGeometry, isOverFloor } from "../../arenas";
 import type { MatchupNote, Side } from "../../modifiers";
 import type { Champion } from "../../sheet";
-import { STEP_MS, type FightEvent, type FightInput, type FightMethod } from "../../sim";
+// Not the sim barrel: the room bundle reaches this file, and the barrel holds the whole sim.
+import { STEP_MS } from "../../sim/tuning";
+import type { FightEvent, FightInput, FightMethod } from "../../sim/types";
 import { waterSurfaceAt } from "../arena/flood-level";
 import type { FightRecording } from "./recording";
 

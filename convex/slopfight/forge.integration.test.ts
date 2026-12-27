@@ -110,7 +110,8 @@ test("a Haiku forge failure falls back to Sonnet; the champion lands and both ca
   if (mode?.kind !== "SLOPFIGHT") throw new Error("wrong mode");
   const mine = mode.fighters[0]!;
   expect(mine.status).toBe("READY");
-  expect(mine.champion?.name).toBe(FORGE_EXAMPLES[0]!.result.champion!.name);
+  const sheets = await t.query(api.slopfight.stage.sheets, { gameId });
+  expect(sheets[0]!.champion?.name).toBe(FORGE_EXAMPLES[0]!.result.champion!.name);
   expect(ai.models).toEqual(["anthropic/claude-haiku-5.5", "anthropic/claude-sonnet-5.5"]);
 
   const { calls, usage } = await t.run(async (ctx) => ({

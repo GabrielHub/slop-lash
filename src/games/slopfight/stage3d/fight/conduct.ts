@@ -37,7 +37,7 @@ import { Vector3 } from "three";
 import { ARENAS, finaleFor, windFor, type ArenaId, type EdgeSide, type Finale } from "../../arenas";
 import { sfx, type SfxName, type SfxOptions } from "../../audio";
 import type { Side } from "../../modifiers";
-import { STEP_MS, type FightEvent } from "../../sim";
+import type { FightEvent } from "../../sim";
 import { TOY_COLOR_VALUES } from "../../vocab";
 import { finaleSlamText, floodDryHalf, placeOnStage, publishFinale, waterLevelAt } from "../arena/finale";
 import type { CameraAnchorName } from "../arena/nodes";
@@ -895,6 +895,3 @@ export function sparkColors(palette: { primary: string; secondary: string; accen
   const value = (name: string) => TOY_COLOR_VALUES[name as keyof typeof TOY_COLOR_VALUES]?.hex ?? "#ffd76a";
   return [value(palette.accent), "#fff1c2", value(palette.primary)];
 }
-
-/** One sim step in ms (re-exported for scenes that time beats on steps). */
-export const FIGHT_STEP_MS = STEP_MS;

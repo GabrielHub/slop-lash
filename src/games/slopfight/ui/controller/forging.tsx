@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../../convex/_generated/api";
 import { AnimatePresence, motion } from "motion/react";
-import { useRoom, useServerNow } from "@/room/context";
+import { canSubscribe, useRoom, useServerNow } from "@/room/context";
 import type { Champion } from "../../sheet";
 import { ChampionCard, PLATE } from "./champion-card";
 import { forgeProgress, holdProgress } from "./forging-progress";
@@ -58,14 +58,15 @@ function FoundryBlob({ old }: { old: Champion | null }) {
 
 /** "The Foundry is building your champion": a lively wait. */
 export function ForgingScreen({ fighter, upgrade = false }: { fighter: FighterView; upgrade?: boolean }) {
-  const { capability, live } = useRoom();
+  const room = useRoom();
+  const { capability } = room;
   const progress = useQuery(
     api.slopfight.play.myForgeProgress,
-    live && capability && capability !== "fixture" ? { capability, fighterId: fighter.id } : "skip",
+    canSubscribe(room) && capability ? { capability, fighterId: fighter.id } : "skip",
   );
   const now = useServerNow();
   const startedAt = fighter.forge?.startedAt ?? now;
-  const parts = live && capability !== "fixture" ? progress ?? fighter.forgeParts : fighter.forgeParts;
+  const parts = progress ?? fighter.forgeParts;
   // The bar never slides back within one forge (a fallback restreams its parts).
   const [held, setHeld] = useState<{ forge: number | null; value: number }>({ forge: null, value: 0 });
   const next = holdProgress(held, fighter.forge?.startedAt ?? null, forgeProgress(now - startedAt, parts));

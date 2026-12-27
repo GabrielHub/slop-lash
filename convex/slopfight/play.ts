@@ -10,10 +10,10 @@ import {
 import {
   isBlankDoodle,
   layerRoom,
-  StrokeBatchSchema,
   strokePointCount,
   type Stroke,
 } from "../../src/games/slopfight/strokes";
+import { StrokeBatchSchema } from "../../src/games/slopfight/strokes-schema";
 import { sanitize } from "../../src/lib/sanitize";
 import {
   clearForgeStream,
@@ -184,8 +184,7 @@ export const addStrokes = mutation({
     if (last && args.seq <= last.seq) throw new ConvexError("That stroke batch is out of order");
     // The last row's running totals are the whole layer's, so the cap never re-reads it.
     const total = last?.total ?? 0;
-    // A row saved before `points` existed: count the layer once.
-    const points = last ? (last.points ?? strokePointCount(await layerStrokes(ctx, fighter._id, args.layer))) : 0;
+    const points = last?.points ?? 0;
     const room = layerRoom(total, points);
     // Keep the whole submitted batch or reject it: a partial save would make
     // the phone's optimistic drawing disagree with what the Foundry receives.

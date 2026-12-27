@@ -4,6 +4,7 @@ import { modeOf, useRoom, type RoomView } from "@/room/context";
 import { useGrowthCue } from "@/room/effects";
 import { GAME_META } from "@/games/meta";
 import type { GameUi } from "@/room/game-ui";
+import { tutorial } from "../tutorial/entry";
 import { Controller, ControllerLobby } from "./controller";
 import { Stage, StageLobby } from "./stage";
 
@@ -92,6 +93,7 @@ export const quizslopUi: GameUi = {
   theme: GAME_META.QUIZSLOP.theme,
   tagline: GAME_META.QUIZSLOP.tagline,
   howTo: ["Pick a topic you know", "Bet a friend will miss", "Tap once to lock your answer"],
+  tutorial,
   ambient: "confetti",
   Stage,
   Controller,

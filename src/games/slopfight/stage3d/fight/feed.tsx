@@ -10,7 +10,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../../convex/_generated/api";
-import { useOptionalRoom, type RoomContextValue } from "@/room/context";
+import { canSubscribe, useOptionalRoom, type RoomContextValue } from "@/room/context";
 import type { MatchupNote, Side } from "../../modifiers";
 import type { Champion } from "../../sheet";
 import type { ArenaId } from "../../arenas";
@@ -127,8 +127,8 @@ export function useFightFeed(): FightFeed | null {
   const live = room?.live;
   const crowd = useQuery(
     api.slopfight.stage.hype,
-    !provided && live && room?.capability !== "fixture" && view?.room.phase === "FIGHT"
-      ? { roomCode: view.room.code }
+    !provided && room && canSubscribe(room) && room.view.room.phase === "FIGHT"
+      ? { roomCode: room.view.room.code }
       : "skip",
   );
   return useMemo(

@@ -1,16 +1,17 @@
 "use client";
 
-import { useLayoutEffect, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useAudioUnlock } from "@/components/audio-controls";
 import { ThemeToggle } from "@/components/theme-provider";
-import { gameUi } from "@/games/ui-registry";
+import { useLoadedGameUi } from "@/games/ui-registry";
 import { useScreenWakeLock } from "@/hooks/use-screen-wake-lock";
 import { fade } from "@/lib/animations";
+import { warmSharedSounds } from "@/lib/sounds";
 import { useRoom } from "./context";
 import { AmbientDriver, HostContinueBar, StageClockCues, YourTurnNudge, phaseKey } from "./cues";
 import { PhoneFinishedBar } from "./finished";
-import { RoomGate } from "./gate";
+import { RoomGate, RoomSpinner } from "./gate";
 import { GameUiProvider, useGameUi } from "./game-ui-context";
 import { HostDock } from "./host-dock";
 import { ControllerLobby, StageLobby } from "./lobby";
@@ -63,6 +64,9 @@ function StageColumn({
   // plays on top, so that scene (a 3D canvas) stays mounted into the game.
   const tutorial = useTutorialRun();
   useTutorialWarmup(live);
+  useEffect(() => {
+    if (live) warmSharedSounds();
+  }, [live]);
   const tutorialScene = tutorial !== null && !ownsLobby;
   const sceneId = tutorialScene
     ? "tutorial"
@@ -228,15 +232,23 @@ function GameLayout() {
  * The first stage scene lands settled; `enterFirstScene` plays its entrance
  * instead, as if its phase had just begun (the dev fixtures' replay).
  */
-export function RoomFrame({
-  layout,
-  enterFirstScene = false,
-}: {
+export function RoomFrame(props: RoomFrameProps) {
+  return (
+    // Inside the room's provider, so a wait for the game's screens never drops the room.
+    <Suspense fallback={<RoomSpinner />}>
+      <GameFrame {...props} />
+    </Suspense>
+  );
+}
+
+interface RoomFrameProps {
   layout: RoomLayout | "recap";
   enterFirstScene?: boolean;
-}) {
+}
+
+function GameFrame({ layout, enterFirstScene = false }: RoomFrameProps) {
   const { view, live } = useRoom();
-  const ui = gameUi(view.room.gameType);
+  const ui = useLoadedGameUi(view.room.gameType);
   const seated = view.me?.playerId != null;
   const recap = layout === "recap";
   // Only a seat has a controller; everyone else watches the stage.
@@ -272,7 +284,11 @@ export function RoomFrame({
 /** Every live room screen: `/stage`, `/controller`, and `/game`. */
 export function RoomScreen({ code, layout }: { code: string; layout: RoomLayout }) {
   return (
-    <RoomGate code={code} allowSpectator={layout === "stage"}>
+    <RoomGate
+      code={code}
+      allowSpectator={layout === "stage"}
+      surface={layout === "controller" ? layout : undefined}
+    >
       <RoomFrame layout={layout} />
     </RoomGate>
   );

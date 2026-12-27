@@ -30,6 +30,8 @@ export function TopBar({
       {backHref ? (
         <Link
           href={backHref}
+          // The warp prefetches on click.
+          prefetch={false}
           aria-label={backLabel}
           className={ICON_BUTTON_CLASS}
           onClick={warp}

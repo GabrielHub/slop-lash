@@ -11,10 +11,10 @@ import {
 } from "../../src/games/slopfight/constants";
 import {
   balanceChampion,
-  ChampionSchema,
   maxHealth,
   type Champion,
 } from "../../src/games/slopfight/sheet";
+import { ChampionSchema } from "../../src/games/slopfight/sheet-schema";
 import { scoreFight, totalsByPlayer } from "../../src/games/slopfight/scoring";
 import {
   addResult,

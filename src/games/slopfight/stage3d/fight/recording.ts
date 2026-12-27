@@ -7,7 +7,7 @@
 // frame, the recap can seek, and the run's hash is known (usually before the
 // fight's t = 0) to compare with the stored outcome.
 //
-// Pure TypeScript (no three.js, no React): the same class runs in vitest.
+// Plain TypeScript (no rendering, no React): the same class runs in vitest.
 
 import { BELL_HOLD_MS, SUDDEN_DEATH_MS } from "../../constants";
 import {
@@ -25,6 +25,7 @@ import {
   type Side,
 } from "../../sim";
 import type { MoveType } from "../../vocab";
+import { wrapAngle } from "../director/framing";
 
 export const SIDES = ["A", "B"] as const satisfies readonly Side[];
 
@@ -127,13 +128,6 @@ export function createSample(keys: readonly string[], maxHealth: number): Sample
     live: { health: maxHealth, maxHealth, staggered: false, airborne: false, onEdge: false, position: [0, 0, 0] },
   };
 }
-
-const wrapAngle = (a: number) => {
-  let r = a;
-  while (r > Math.PI) r -= 2 * Math.PI;
-  while (r < -Math.PI) r += 2 * Math.PI;
-  return r;
-};
 
 export interface RecordingOptions {
   /** Wall clock in ms for the stepping budget (injectable for tests). */

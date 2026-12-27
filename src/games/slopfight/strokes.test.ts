@@ -2,16 +2,10 @@ import { describe, expect, test } from "vite-plus/test";
 import { getConvexSize } from "convex/values";
 import { CHAMPIONS, POINTS_PER_DOODLE, STROKES_PER_DOODLE } from "./constants";
 import {
-  StrokeBatchSchema,
-  StrokeSchema,
-  flattenStrokes,
-  inkLength,
   INK_PATCHES_MAX,
   isBlankDoodle,
-  isValidStroke,
   materialInkPatches,
   simplifyStroke,
-  strokeBounds,
   strokeRoom,
   doodleRoom,
   fitDoodleStroke,
@@ -21,7 +15,9 @@ import {
   type Stroke,
   type StrokeBatch,
 } from "./strokes";
+import { StrokeBatchSchema, StrokeSchema } from "./strokes-schema";
 
+const isValidStroke = (stroke: unknown) => StrokeSchema.safeParse(stroke).success;
 const ink = (p: number[], c: Stroke["c"] = 0): Stroke => ({ c, w: 1, p });
 const eraser = (p: number[]): Stroke => ({ c: 6, w: 1, p });
 
@@ -140,16 +136,6 @@ describe("simplifyStroke", () => {
   });
 });
 
-describe("measuring", () => {
-  test("bounds and ink length ignore the eraser by default", () => {
-    const strokes = [ink([100, 200, 400, 600]), eraser([0, 0, 1000, 1000])];
-    expect(strokeBounds(strokes)).toEqual({ minX: 100, minY: 200, maxX: 400, maxY: 600 });
-    expect(strokeBounds(strokes, true)).toEqual({ minX: 0, minY: 0, maxX: 1000, maxY: 1000 });
-    expect(strokeBounds([])).toBeNull();
-    expect(inkLength(strokes)).toBe(500);
-  });
-});
-
 describe("isBlankDoodle", () => {
   test("blank: nothing, a dot, a speck, eraser only, or ink erased away", () => {
     expect(isBlankDoodle([])).toBe(true);
@@ -230,15 +216,13 @@ describe("layers and batching", () => {
     { layer: 1, seq: 0, strokes: [c] },
   ];
 
-  test("groups by layer in drawing order and flattens up to a layer", () => {
+  test("groups by layer in drawing order", () => {
     expect(strokesByLayer(batches)).toEqual([
       { layer: 0, strokes: [a, b] },
       { layer: 1, strokes: [c] },
       { layer: 2, strokes: [d] },
     ]);
-    expect(flattenStrokes(batches)).toEqual([a, b, c, d]);
-    expect(flattenStrokes(batches, 1)).toEqual([a, b, c]);
-    expect(flattenStrokes([], 0)).toEqual([]);
+    expect(strokesByLayer([])).toEqual([]);
   });
 
   test("coalesces sends to one batch of up to eight per 250 ms", () => {

@@ -180,21 +180,23 @@ describe("SlopLash read boundaries", () => {
       phaseGeneration: current.room.phaseGeneration,
       promptId,
     };
-    const feed = await t.query(api.sloplash.reactions.live, {
-      ...args,
-      capability: voters[0]!.capability,
-    });
-    expect(feed).toEqual([{ id: expect.any(String), emoji: "laugh", mine: true }]);
-    expect(await t.query(api.sloplash.reactions.live, args)).toEqual([{ ...feed[0], mine: false }]);
+    expect(await t.query(api.sloplash.reactions.live, args)).toEqual([
+      { id: expect.any(String), emoji: "laugh" },
+    ]);
     expect(
       await t.query(api.sloplash.reactions.live, {
         ...args,
         phaseGeneration: args.phaseGeneration - 1,
       }),
     ).toEqual([]);
-    await expect(
-      t.query(api.sloplash.reactions.live, { ...args, capability: "bad-capability" }),
-    ).rejects.toThrow();
+    const mine = (capability: string, overrides: Partial<typeof args> = {}) =>
+      t.query(api.sloplash.reactions.mine, { ...args, ...overrides, capability });
+    expect(await mine(voters[0]!.capability)).toEqual(["laugh"]);
+    expect(await mine(voters[1]!.capability)).toEqual([]);
+    const stale = { phaseGeneration: args.phaseGeneration - 1 };
+    expect(await mine(voters[0]!.capability, stale)).toEqual([]);
+    expect(await mine(voters[0]!.capability, { roomCode: "OTHER" })).toEqual([]);
+    await expect(mine("bad-capability")).rejects.toThrow();
 
     await t.run(async (ctx) => {
       const game = (await ctx.db.get("games", current.room.id))!;
@@ -211,6 +213,7 @@ describe("SlopLash read boundaries", () => {
       responseId: prompt.answers[0]!.id,
     });
     expect(await t.query(api.sloplash.reactions.live, args)).toEqual([]);
+    expect(await mine(voters[0]!.capability)).toEqual([]);
     const revealed = await view(t, host.capability);
     if (revealed.mode.kind !== "SLOPLASH") throw new Error("wrong mode");
     expect(

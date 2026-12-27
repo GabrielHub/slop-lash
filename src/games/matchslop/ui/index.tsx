@@ -3,6 +3,7 @@
 import { GAME_META } from "@/games/meta";
 import type { GameUi } from "@/room/game-ui";
 import { modeOf, type RoomView } from "@/room/context";
+import { tutorial } from "../tutorial/entry";
 import { MatchslopController } from "./controller";
 import { MatchslopStageEffects } from "./effects";
 import { MatchslopStageLobby } from "./lobby";
@@ -77,6 +78,7 @@ export const matchslopUi: GameUi = {
   theme: GAME_META.MATCHSLOP.theme,
   tagline: GAME_META.MATCHSLOP.tagline,
   howTo: ["Write a text on your phone", "Vote one to send", "Get the date"],
+  tutorial,
   ambient: "bubbles",
   Stage: MatchslopStage,
   Controller: MatchslopController,

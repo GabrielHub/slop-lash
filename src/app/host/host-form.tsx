@@ -7,6 +7,7 @@ import { AI_MODELS, getModelByModelId } from "@/lib/models";
 import { FREE_PLAY_WRITER_MODEL_ID, getFreePlayAiPlayerLimit } from "@/lib/free-play";
 import type { GameType } from "@/games/core/types";
 import { GAME_META } from "@/games/meta";
+import { loadGameUi } from "@/games/ui-registry";
 import { ErrorBanner } from "@/components/error-banner";
 import { ChevronDownIcon } from "@/components/icons";
 import { TopBar } from "@/components/top-bar";
@@ -226,6 +227,7 @@ export function HostForm({ initialGameType }: { initialGameType: GameType }) {
       });
       if (effectiveParticipation === "PLAYER") saveLastName(hostName.trim());
       saveRoomSession(room);
+      void loadGameUi(room.gameType);
       pulseAmbient({ kind: "cheer", origin: originOf(submitRef.current) });
       router.push(roomPath(room, isMobileDevice()));
     } catch (error) {

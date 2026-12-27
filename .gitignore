@@ -53,3 +53,6 @@ skills-lock.json
 # playwright output
 /output/
 .playwright-cli/
+
+# dev lab data (scripts/slopfight/forge-probe.ts)
+/public/dev/

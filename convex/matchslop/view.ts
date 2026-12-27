@@ -24,6 +24,7 @@ export async function matchslopView(
   const phase = game.phase as MatchslopPhase | "LOBBY" | "FINAL";
   const revealed = phase === "SENT" || phase === "REPLY" || phase === "FINAL";
   const prompt = bundle?.prompts[0];
+  const { profile } = state;
 
   let round = null;
   if (bundle && prompt) {
@@ -70,7 +71,17 @@ export async function matchslopView(
       seekerIdentity: state.seekerIdentity,
       personaIdentity: state.personaIdentity,
       modelId: state.personaModelId,
-      profile: state.profile ?? null,
+      /** The dating profile on screen; backstory, looks and details stay on the server. */
+      profile: profile
+        ? {
+            displayName: profile.displayName,
+            age: profile.age,
+            location: profile.location,
+            bio: profile.bio,
+            tagline: profile.tagline,
+            prompts: profile.prompts,
+          }
+        : null,
       portraitUrl: state.portrait?.status === "READY" ? (state.portrait.url ?? null) : null,
     },
     mood: state.mood,
@@ -99,5 +110,3 @@ export async function matchslopView(
         : null,
   };
 }
-
-export type MatchslopView = Awaited<ReturnType<typeof matchslopView>>;

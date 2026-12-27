@@ -23,6 +23,8 @@ const outfit = Outfit({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  // Most first screens show no monospace text; the ones that do fetch it then.
+  preload: false,
 });
 
 export const viewport: Viewport = {

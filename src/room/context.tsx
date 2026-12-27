@@ -14,6 +14,7 @@ import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { GameType } from "@/games/core/types";
+import { withSheets } from "@/games/slopfight/live-sheets";
 import { getConvexErrorMessage } from "@/lib/convex-errors";
 import { useRoomPresence } from "./presence";
 
@@ -55,6 +56,10 @@ export function useRoom(): RoomContextValue {
   if (!room) throw new Error("useRoom must be used inside a room");
   return room;
 }
+
+/** Whether this screen may subscribe to live data: recaps and dev fixtures never reach the backend. */
+export const canSubscribe = (room: Pick<RoomContextValue, "live" | "capability">) =>
+  room.live && room.capability !== "fixture";
 
 /** The room's mode view if it is a `kind` room, else null. Not a hook. */
 export function modeOf<K extends GameType>(view: RoomView, kind: K): ModeView<K> | null {
@@ -184,25 +189,57 @@ export function StaticRoomProvider({
 }
 
 /**
+ * The view with SlopFight's champion sheets, which come in their own query so
+ * a bet never resends them. Every query of one client updates in a single
+ * step, to the same database moment, so a forge that lands turns READY and
+ * brings its sheet in the same render. Only a new game's sheets (a rematch)
+ * are waited for: until they arrive the last complete view stays up, since
+ * dropping to the fallback would unmount the 3D stage. Undefined on first load.
+ */
+function useCompleteView(view: RoomView | undefined, surface: "controller" | undefined) {
+  const sheets = useQuery(
+    api.slopfight.stage.sheets,
+    view?.mode.kind === "SLOPFIGHT"
+      ? // As views.room does: a display host on /controller shows the stage.
+        { gameId: view.room.id, surface: view.me?.playerId ? surface : undefined }
+      : "skip",
+  );
+  const complete = useMemo(() => (view ? withSheets(view, sheets) : null), [view, sheets]);
+  const [last, setLast] = useState(complete);
+  if (complete && complete !== last) setLast(complete);
+  return view && (complete ?? last ?? undefined);
+}
+
+/**
  * A live room. With a capability it shows that seat's view and keeps the seat
  * marked as here; without one it is a spectator watching the shared screen.
+ * `surface` says the screen is only a phone's controller, which gets a
+ * smaller view.
  */
 export function RoomProvider({
   roomCode,
   capability,
+  surface,
   fallback,
   children,
 }: {
   roomCode: string;
   capability: string | null;
+  surface?: "controller";
   fallback: ReactNode;
   children: ReactNode;
 }) {
   const convex = useConvex();
-  const seated = useQuery(api.views.room, capability ? { capability } : "skip");
+  const seated = useQuery(api.views.room, capability ? { capability, surface } : "skip");
   const watching = useQuery(api.views.watch, capability ? "skip" : { roomCode });
-  const view = capability ? seated : watching;
-  const clockOffsetMs = useRoomPresence(capability, view?.room.id ?? null);
+  const latest = capability ? seated : watching;
+  const view = useCompleteView(latest, surface);
+  const clockOffsetMs = useRoomPresence(
+    capability,
+    latest?.room.id ?? null,
+    // Finishing is a room's last phase change.
+    latest?.room.status === "FINISHED" ? latest.room.phaseStartedAt : null,
+  );
   const run = useCallback<RoomRunner>(
     (mutation, args) =>
       capability

@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import type { Doc } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requirePlayer, requireViewer } from "../capabilities";
 import { settle } from "../engine";
@@ -122,24 +123,24 @@ export const react = mutation({
   },
 });
 
-/** Live reveal effects stay outside the full room view and its answer/score reads. */
+const reactionFeedArgs = { roomCode: v.string(), phaseGeneration: v.number() };
+
+/** Whether `game` is still on the reveal step the screen asked about. */
+function onRevealStep(game: Doc<"games">, args: { roomCode: string; phaseGeneration: number }) {
+  return (
+    game.roomCode === args.roomCode && game.gameType === "QUIZSLOP" &&
+    game.status === "PLAYING" && game.phase === "REVEAL" &&
+    game.phaseGeneration === args.phaseGeneration
+  );
+}
+
+/** Live reveal effects for the stage stay outside the full room view and its answer/score reads. */
 export const reactions = query({
-  args: {
-    roomCode: v.string(),
-    phaseGeneration: v.number(),
-    capability: v.optional(v.string()),
-  },
-  returns: v.array(
-    v.object({ id: v.id("quizSlopReactions"), emoji: v.string(), mine: v.boolean() }),
-  ),
+  args: reactionFeedArgs,
+  returns: v.array(v.object({ id: v.id("quizSlopReactions"), emoji: v.string() })),
   handler: async (ctx, args) => {
-    const viewer = args.capability ? await requireViewer(ctx, args.capability) : null;
-    const game = viewer?.game ?? (await findGameByCode(ctx, args.roomCode));
-    if (
-      !game || game.roomCode !== args.roomCode || game.gameType !== "QUIZSLOP" ||
-      game.status !== "PLAYING" || game.phase !== "REVEAL" ||
-      game.phaseGeneration !== args.phaseGeneration
-    ) return [];
+    const game = await findGameByCode(ctx, args.roomCode);
+    if (!game || !onRevealStep(game, args)) return [];
     const rows = await ctx.db
       .query("quizSlopReactions")
       .withIndex("by_gameId_and_ordinal_and_step_and_playerId", (index) =>
@@ -148,11 +149,28 @@ export const reactions = query({
       .take(MAX_PLAYERS * QUIZSLOP_REACTIONS.length);
     return rows
       .toSorted((left, right) => left._creationTime - right._creationTime)
-      .map((reaction) => ({
-        id: reaction._id,
-        emoji: reaction.emoji,
-        mine: reaction.playerId === viewer?.player?._id,
-      }));
+      .map((reaction) => ({ id: reaction._id, emoji: reaction.emoji }));
+  },
+});
+
+/** The emojis this player already sent this step, so their phone skips everyone else's. */
+export const myReactions = query({
+  args: { capability: v.string(), ...reactionFeedArgs },
+  returns: v.array(v.string()),
+  handler: async (ctx, args) => {
+    const { game, player } = await requireViewer(ctx, args.capability);
+    if (!player || !onRevealStep(game, args)) return [];
+    const rows = await ctx.db
+      .query("quizSlopReactions")
+      .withIndex("by_gameId_and_ordinal_and_step_and_playerId", (index) =>
+        index
+          .eq("gameId", game._id)
+          .eq("ordinal", game.round)
+          .eq("step", game.step)
+          .eq("playerId", player._id),
+      )
+      .take(QUIZSLOP_REACTIONS.length);
+    return rows.map((reaction) => reaction.emoji);
   },
 });
 

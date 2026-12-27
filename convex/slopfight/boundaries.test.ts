@@ -14,6 +14,8 @@ import {
   pump,
   sf,
   start,
+  strokePage,
+  strokePages,
   throughBuild,
   type Room,
 } from "./backend.test-harness";
@@ -229,8 +231,8 @@ describe("review follow-ups", () => {
     const expected = { [host!._id]: 1_200, [ana!._id]: 400, [bo!._id]: 3 };
 
     const easels = await Promise.all(
-      [host!, ana!, bo!].map((fighter) =>
-        room.t.query(api.slopfight.stage.strokes, { roomCode: room.code, fighterId: fighter._id }),
+      [host!, ana!, bo!].map(async (fighter) =>
+        (await strokePages(room, fighter._id)).flatMap((page) => page.page),
       ),
     );
     const easel = easels.flat();
@@ -263,6 +265,66 @@ describe("review follow-ups", () => {
     // The live room never carries them, finished or not.
     const live = (await view(room.t, room.host)).mode;
     expect(live?.kind === "SLOPFIGHT" ? live.doodles : "missing").toBeNull();
+  });
+
+  test("a drawing pages in order, and strokes, undo and clear reach only the page they touch", async () => {
+    const room = await fightRoom(setup(), 2);
+    await start(room);
+    const mine = (await fighters(room))[0]!._id;
+    await insertStrokeRows(room, mine, 0, 70);
+    // A TV that reloads mid-draw pages the whole doodle in, in order.
+    const loaded = await strokePages(room, mine);
+    expect(loaded.map((page) => page.page.length)).toEqual([32, 32, 6]);
+    expect(loaded.flatMap((page) => page.page).map((row) => row.seq)).toEqual(
+      Array.from({ length: 70 }, (_, seq) => seq),
+    );
+    // From here the client re-reads the pages it holds, each pinned to its own range.
+    const reread = () =>
+      Promise.all(
+        loaded.map((page, index) =>
+          strokePage(room, mine, loaded[index - 1]?.continueCursor ?? null, page.continueCursor),
+        ),
+      );
+    const seqs = async () => (await reread()).map((page) => page.page.map((row) => row.seq));
+    const [first, second, tail] = await seqs();
+
+    const draw = (seq: number) =>
+      room.t.mutation(api.slopfight.play.addStrokes, {
+        capability: room.host,
+        layer: 0,
+        seq,
+        strokes: [{ c: 0, w: 1, p: [100, 100, 900, 900] }],
+      });
+    await draw(100);
+    expect(await seqs()).toEqual([first, second, [...tail!, 100]]);
+    const undo = () =>
+      room.t.mutation(api.slopfight.play.undoStroke, { capability: room.host, layer: 0 });
+    await undo();
+    expect(await seqs()).toEqual([first, second, tail]);
+    // Undo past the start of the last page, then draw on.
+    for (let count = 0; count < 7; count += 1) await undo();
+    await draw(101);
+    expect(await seqs()).toEqual([first, second!.slice(0, -1), [101]]);
+
+    await room.t.mutation(api.slopfight.play.clearStrokes, { capability: room.host, layer: 0 });
+    expect(await seqs()).toEqual([[], [], []]);
+    await draw(102);
+    // An upgrade's layer follows the Build drawing.
+    await insertStrokeRows(room, mine, 2, 1);
+    expect(await seqs()).toEqual([[], [], [102, 0]]);
+    expect((await strokePages(room, mine)).flatMap((page) => page.page)).toHaveLength(2);
+
+    // Another room's code never opens this drawing.
+    const other = await room.t.action(api.rooms.create, {
+      gameType: "SLOPFIGHT",
+      hostSecret: "secret",
+      hostName: "Other",
+    });
+    expect((await strokePages({ ...room, code: other.roomCode }, mine))[0]!.page).toEqual([]);
+    expect(await strokePage({ ...room, code: "ZZZZ" }, mine)).toMatchObject({
+      page: [],
+      isDone: true,
+    });
   });
 
   test("myStrokes returns only the caller's own strokes, up to a layer", async () => {

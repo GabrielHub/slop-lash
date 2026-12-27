@@ -13,6 +13,7 @@ import { originOf, pulseAmbient } from "@/lib/ambient-events";
 import { usePixelDissolve } from "@/hooks/use-pixel-dissolve";
 import { useWarpLink } from "@/components/warp-transition";
 
+/** Every one of these warps, and the warp prefetches its page on click. */
 const MotionLink = motion.create(Link);
 
 const GLOW_CLASSES = [
@@ -218,6 +219,7 @@ export default function Home() {
           <motion.div className="mt-10 flex flex-col sm:flex-row gap-3 sm:gap-4" variants={enter}>
             <MotionLink
               href="/host"
+              prefetch={false}
               onClick={warp}
               data-warp-fade
               className={`flex h-14 sm:h-16 items-center justify-center rounded-xl border-2 px-8 font-display text-xl font-bold transition-colors sm:flex-1 ${OUTLINE} sm:bg-punch sm:text-accent-ink sm:border-punch sm:shadow-[0_0_24px_-6px_var(--punch)] sm:hover:border-punch`}
@@ -227,6 +229,7 @@ export default function Home() {
             </MotionLink>
             <MotionLink
               href="/join"
+              prefetch={false}
               onClick={warp}
               data-warp-fade
               className={`order-first sm:order-none flex h-14 sm:h-16 items-center justify-center rounded-xl border-2 px-8 font-display text-xl font-bold transition-colors sm:flex-1 ${FILLED} sm:bg-surface/50 sm:text-ink sm:border-edge sm:shadow-none sm:hover:border-edge-strong`}
@@ -239,6 +242,7 @@ export default function Home() {
           <motion.div className="mt-6" variants={enter}>
             <MotionLink
               href="/leaderboard"
+              prefetch={false}
               onClick={warp}
               data-warp-fade
               className="inline-flex h-11 items-center gap-2 px-3 text-sm text-ink-dim hover:text-ink transition-colors font-medium"

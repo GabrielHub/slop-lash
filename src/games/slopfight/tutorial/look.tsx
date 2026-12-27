@@ -1,6 +1,7 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
+import { assetUrl } from "@/lib/asset-url";
 import { useLocalTime, useTime } from "@/tutorial/clock";
 import { BOARD } from "@/tutorial/kit";
 import { SPRINGS, clamp, ease, hash01, mix, progress, spring } from "@/tutorial/timeline";
@@ -18,8 +19,8 @@ const FAMILY = "SF Tutorial Fredoka";
 export const FREDOKA = `"${FAMILY}", "Fredoka", ui-rounded, system-ui, sans-serif`;
 
 const FONT_FILES = [
-  ["700", "/fonts/slopfight/fredoka-latin-700-normal.woff"],
-  ["600", "/fonts/slopfight/fredoka-latin-600-normal.woff"],
+  ["700", assetUrl("/fonts/slopfight/fredoka-latin-700-normal.woff")],
+  ["600", assetUrl("/fonts/slopfight/fredoka-latin-600-normal.woff")],
 ] as const;
 let fontsAdded = false;
 

@@ -4,7 +4,7 @@
 // server rasterizer all re-render them. Layer 0 is the Build drawing; an
 // upgrade's strokes go on layer N (the round number) on top of it.
 
-import { z } from "zod";
+import type { z } from "zod";
 import {
   POINTS_PER_STROKE,
   POINTS_PER_DOODLE,
@@ -13,7 +13,8 @@ import {
   STROKES_PER_BATCH,
   STROKES_PER_DOODLE,
 } from "./constants";
-import { ERASER_INDEX, INKS, materialInk, type MaterialInk } from "./vocab";
+import type { StrokeSchema } from "./strokes-schema";
+import { ERASER_INDEX, materialInk, type MaterialInk } from "./vocab";
 
 /** The fixed round brush, as a diameter in grid units (w: 1). */
 export const BRUSH_WIDTH = 24;
@@ -22,25 +23,8 @@ export const ERASER_WIDTH = 56;
 /** A material ink's bright core, as a share of the brush width. */
 export const MATERIAL_CORE_WIDTH = 0.45;
 
-/** Palette index 0..5 (PHONE_PALETTE), 6 for the eraser, or 7..13 for a material ink (MATERIAL_INKS). */
-export const StrokeColorSchema = z.literal(INKS.map((ink) => ink.index));
-
-export const StrokeSchema = z.object({
-  c: StrokeColorSchema,
-  /** Brush: always 1, the one fixed brush (kept so a second brush can be added later). */
-  w: z.literal(1),
-  /** Flattened integer x, y pairs in 0..STROKE_GRID; one pair is a dot. */
-  p: z
-    .array(z.number().int().min(0).max(STROKE_GRID))
-    .min(2)
-    .max(POINTS_PER_STROKE * 2)
-    .refine((points) => points.length % 2 === 0, "Points come in x, y pairs"),
-});
 export type Stroke = z.infer<typeof StrokeSchema>;
 export type StrokeColor = Stroke["c"];
-
-/** One mutation's worth of strokes. */
-export const StrokeBatchSchema = z.array(StrokeSchema).min(1).max(STROKES_PER_BATCH);
 
 /** A stored batch row, as the stage and the rasterizer read it. */
 export interface StrokeBatch {
@@ -54,10 +38,6 @@ export interface StrokeBounds {
   minY: number;
   maxX: number;
   maxY: number;
-}
-
-export function isValidStroke(stroke: unknown): stroke is Stroke {
-  return StrokeSchema.safeParse(stroke).success;
 }
 
 export const isEraser = (stroke: Stroke) => stroke.c === ERASER_INDEX;
@@ -165,43 +145,6 @@ function segmentDistance2(
 // ---------------------------------------------------------------------------
 // Measuring
 // ---------------------------------------------------------------------------
-
-/** Bounding box of the stroke points (ink only unless `includeEraser`), or null if there are none. */
-export function strokeBounds(
-  strokes: readonly Stroke[],
-  includeEraser = false,
-): StrokeBounds | null {
-  let bounds: StrokeBounds | null = null;
-  for (const stroke of strokes) {
-    if (!includeEraser && isEraser(stroke)) continue;
-    for (let index = 0; index + 1 < stroke.p.length; index += 2) {
-      const x = stroke.p[index]!;
-      const y = stroke.p[index + 1]!;
-      if (!bounds) bounds = { minX: x, minY: y, maxX: x, maxY: y };
-      else {
-        bounds.minX = Math.min(bounds.minX, x);
-        bounds.minY = Math.min(bounds.minY, y);
-        bounds.maxX = Math.max(bounds.maxX, x);
-        bounds.maxY = Math.max(bounds.maxY, y);
-      }
-    }
-  }
-  return bounds;
-}
-
-/** Total polyline length of the ink strokes, in grid units. */
-export function inkLength(strokes: readonly Stroke[]): number {
-  let length = 0;
-  for (const stroke of strokes) {
-    if (isEraser(stroke)) continue;
-    for (let index = 2; index + 1 < stroke.p.length; index += 2) {
-      const dx = stroke.p[index]! - stroke.p[index - 2]!;
-      const dy = stroke.p[index + 1]! - stroke.p[index - 1]!;
-      length += Math.sqrt(dx * dx + dy * dy);
-    }
-  }
-  return length;
-}
 
 const COVERAGE_CELLS = 50;
 const CELL = STROKE_GRID / COVERAGE_CELLS;
@@ -362,16 +305,6 @@ export function strokesByLayer(
     else layers.push({ layer: batch.layer, strokes: [...batch.strokes] });
   }
   return layers;
-}
-
-/** Every stroke up to and including `maxLayer`, in drawing order: the doodle a forge sees. */
-export function flattenStrokes(
-  batches: readonly StrokeBatch[],
-  maxLayer = Number.POSITIVE_INFINITY,
-): Stroke[] {
-  return strokesByLayer(batches)
-    .filter((group) => group.layer <= maxLayer)
-    .flatMap((group) => group.strokes);
 }
 
 /** How many more strokes a layer can take (STROKES_PER_DOODLE per layer). */
