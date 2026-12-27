@@ -1,225 +1,257 @@
-"""Build the 8 x 8 transparent TV sprite atlas.
+"""Original SlopServe mascot rigs and the flat-screen fallback.
+Build both with Blender 5.2:
 blender -b --factory-startup -P scripts/slopserve/players.py
-Append -- --preview for a smaller PNG in output/playwright.
+The GLB has one vertex-coloured material and a separate pivot per moving part.
 """
-
 import math
-import sys
 from pathlib import Path
 
 import bpy
 from mathutils import Matrix, Vector
 
-root = Path(__file__).resolve().parents[2]
-preview = "--preview" in sys.argv
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
-scene.render.engine = "CYCLES"
-scene.cycles.samples = 5 if preview else 24
-scene.cycles.max_bounces = 2
-scene.cycles.use_denoising = True
-prefs = bpy.context.preferences.addons["cycles"].preferences
-if any(t[0] == "OPTIX" for t in prefs.get_device_types(bpy.context)):
-    prefs.compute_device_type = "OPTIX"
-    prefs.get_devices()
-    for device in prefs.devices:
-        device.use = device.type == "OPTIX"
-    scene.cycles.device = "GPU"
+folder = Path(__file__).resolve().parents[2] / "public/models/slopserve"
+folder.mkdir(parents=True, exist_ok=True)
+fabric = bpy.data.materials.new("Sorbet")
+nodes = fabric.node_tree.nodes
+paint = nodes.new("ShaderNodeVertexColor")
+paint.layer_name = "Fur"
+shader = nodes["Principled BSDF"]
+fabric.node_tree.links.new(paint.outputs["Color"], shader.inputs["Base Color"])
+shader.inputs["Roughness"].default_value = 0.52
 
-scene.render.resolution_percentage = 100
-scene.render.resolution_x = scene.render.resolution_y = 1280 if preview else 2560
-scene.render.film_transparent = True
-scene.render.image_settings.file_format = "PNG" if preview else "WEBP"
-scene.render.image_settings.quality = 89
-scene.render.image_settings.color_mode = "RGBA"
-output = root / ("output/playwright/serve-models.png" if preview else "src/games/slopserve/ui/players.webp")
-output.parent.mkdir(parents=True, exist_ok=True)
-scene.render.filepath = str(output)
-scene.view_settings.view_transform = "AgX"
-scene.view_settings.look = "AgX - Medium High Contrast"
-scene.world = bpy.data.worlds.new("Dusk")
-scene.world.color = (0.44, 0.48, 0.72)
+ink, white, cream, pink, gold = "230f36", "fffefe", "ffefd0", "ff7898", "ffc024"
+verts, faces, colors = [], [], []
 
-def sun(direction, color, energy):
-    data = bpy.data.lights.new("Floodlight", "SUN")
-    data.energy = energy
-    data.color = color
-    data.angle = 0.13
-    light = bpy.data.objects.new("Lamp", data)
-    light.rotation_euler = Vector(direction).to_track_quat("Z", "Y").to_euler()
-    scene.collection.objects.link(light)
 
-sun((-3, -6, 7), (1, 0.82, 0.66), 5)
-sun((4, 3, 4), (0.35, 0.84, 1), 10)
-sun((-5, 5, 1), (1, 0.36, 0.45), 8)
-pitch = 0.11
-camera = bpy.data.cameras.new("Grid")
-camera.type = "ORTHO"
-camera.ortho_scale = 40
-scene.camera = bpy.data.objects.new("Camera", camera)
-scene.camera.location = (0, -50 * math.cos(pitch), 50 * math.sin(pitch))
-scene.camera.rotation_euler = (math.pi / 2 - pitch, 0, 0)
-scene.collection.objects.link(scene.camera)
+def part(name, pivot, parent=None):
+    """Positions use Blender coordinates: feet on Z=0, nose towards -Y."""
+    mesh = None
+    if verts:
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata([p - Vector(pivot) for p in verts], [], faces)
+        mesh.update()
+        mesh.polygons.foreach_set("use_smooth", [True] * len(faces))
+        attr = mesh.color_attributes.new(name="Fur", type="BYTE_COLOR", domain="POINT")
+        attr.data.foreach_set("color_srgb", colors)
+        mesh.materials.append(fabric)
+        verts.clear()
+        faces.clear()
+        colors.clear()
+    obj = bpy.data.objects.new(name, mesh)
+    scene.collection.objects.link(obj)
+    obj.parent = parent
+    obj.location = Vector(pivot) - (parent.location if parent else Vector())
+    return obj
 
-# Batch the complete roster into one mesh. Coordinates are relative to each
-# player's shoes. The camera frames five model units per cell.
-verts, faces, indices, materials = [], [], [], {}
-ink, white, gold = "101435", "fff9e6", "ffc336"
-
-def material(hex_code):
-    if hex_code not in materials:
-        m = bpy.data.materials.new(hex_code)
-        m.diffuse_color = (*(pow(c / 255, 2.2) for c in bytes.fromhex(hex_code)), 1)
-        shader = m.node_tree.nodes["Principled BSDF"]
-        shader.inputs["Base Color"].default_value = m.diffuse_color
-        shader.inputs["Roughness"].default_value = 0.35
-        materials[hex_code] = m
-    return list(materials).index(hex_code)
 
 def surface(rows, color):
-    index = material(color)
+    rgba = [v / 255 for v in bytes.fromhex(color)] + [1]
     n = len(rows[0])
     for j, ring in enumerate(rows):
         base = len(verts)
-        verts.extend(offset + p for p in ring)
+        verts.extend(ring)
+        colors.extend(rgba * n)
         if j:
             for k in range(n):
                 a, b = base + k, base + (k + 1) % n
                 faces.append((a - n, b - n, b, a))
-                indices.append(index)
 
-circle = [(math.cos(k * math.pi / 10), math.sin(k * math.pi / 10)) for k in range(20)]
 
-def oval(p, radii, color, tilt=0):
-    x, y, z = radii
+def circle(n):
+    return [(math.cos(math.tau * k / n), math.sin(math.tau * k / n)) for k in range(n)]
+
+
+def oval(p, size, color, tilt=0, n=12):
+    x, y, z = size
     rotate = Matrix.Rotation(tilt, 3, "Y")
     rows = []
-    for i in range(-5, 6):
-        a = i * math.pi / 10
-        rows.append([Vector(p) + rotate @ Vector((x * u * math.cos(a), y * v * math.cos(a), z * math.sin(a))) for u, v in circle])
+    for i in range(n // 2 + 1):
+        a = i * math.tau / n - math.pi / 2
+        rows.append([Vector(p) + rotate @ Vector((x * u * math.cos(a), y * v * math.cos(a),
+                                                  z * math.sin(a))) for u, v in circle(n)])
     surface(rows, color)
+
 
 def rod(a, b, radius, color, tip=None):
     start, end = Vector(a), Vector(b)
     rotate = (end - start).to_track_quat("Z", "Y").to_matrix()
-    rows = []
-    for at, size in [(start, 0), (start, radius), (end, radius if tip is None else tip), (end, 0)]:
-        rows.append([at + rotate @ Vector((size * u, size * v, 0)) for u, v in circle[::2]])
-    surface(rows, color)
+    rings = [(start, 0), (start, radius), (end, radius if tip is None else tip), (end, 0)]
+    surface([[p + rotate @ Vector((r*u, r*v, 0)) for u, v in circle(8)] for p, r in rings], color)
 
-def racket(grip, angle, color):
-    def r(x, z):
-        return grip + Vector((math.cos(angle) * z + math.sin(angle) * x, 0, math.sin(angle) * z - math.cos(angle) * x))
-    rod(r(0, -0.09), r(0, 0.25), 0.047, ink)
-    rod(r(0, 0.04), r(0, 0.21), 0.049, white)
-    for d in (-1, 1):
-        rod(r(0, 0.18), r(d * 0.14, 0.4), 0.03, color)
-    hoop = [r(u * 0.306, 0.69 + v * 0.375) for u, v in circle]
-    for i, point in enumerate(hoop):
-        rod(hoop[i-1], point, 0.045, color if i < 14 else ink)
+
+def racket(color):
+    def head(x, y):
+        return Vector((0.8 + 0.74 * y + 0.67 * x, -0.16, 0.95 + 0.67 * y - 0.74 * x))
+
+    rod(head(0, -.21), head(0, .28), .069, ink)
+    rod(head(0, .08), head(0, .25), .072, white)
+    for side in [-1, 1]:
+        rod(head(0, .21), head(side * .17, .44), .04, color)
+    rim = [head(x * .36, .79 + z * .46) for x, z in circle(28)]
+    for i, pt in enumerate(rim):
+        rod(rim[i-1], pt, .055, color if not 12 <= i <= 15 else white)
     for i in range(-3, 4):
         t = i / 4
         h = math.sqrt(1 - t*t)
-        rod(r(-h*.30, .69+t*.37), r(h*.30, .69+t*.37), .009, white)
-        rod(r(t*.30, .69-h*.37), r(t*.30, .69+h*.37), .009, white)
+        rod(head(-h*.36, .79+t*.46), head(h*.36, .79+t*.46), .012, cream)
+        rod(head(t*.36, .79-h*.46), head(t*.36, .79+h*.46), .012, cream)
 
-def player(seat, frame):
-    global offset
-    x, y = frame % 8, seat * 2 + frame // 8
-    offset = Vector((5 * (x - 3.5), 0, 0)) + Vector((0, math.sin(pitch), math.cos(pitch))) * (5 * (3.5 - y) - 1.65)
-    front = seat >= 2
-    d = -1 if front else 1
-    cloth, trim = ("00e5e3", "0548bf") if front else ("ff3b28", "a4053e")
-    skin = ["9a4f35", "ffba74", "fdb67c", "99513b"][seat]
-    hair = ["261535", "ffc133", "29163d", "662033"][seat]
-    # Row 1: idle, split step, four running strides, win, miss.
-    # Row 2: one forehand from contact into follow-through and recovery.
-    running = 2 <= frame <= 5
-    stroke = max(0, frame - 8)
-    stride = [1, 0, -1, 0][frame-2] if running else 0
-    lean = [0, .12, .02, -.13, -.15, -.08, -.025, 0][stroke] if frame >= 8 else (.14 if running else -.06)
-    hip = .87 + (.07 * abs(stride) if running else 0) + (.13 if frame == 6 else -.1 if frame in (1,7) else 0)
-    chest = (lean, 0, hip + .36)
-    for side in [-1, 1]:
-        forward = (frame - 2) * math.pi / 2
-        reach = (.47 if not running else .14 + .65 * math.cos(forward)) * side
-        lift = .115 + (max(0, side * math.sin(forward)) * .40 if running else 0)
-        foot = (reach, -.27 * side, lift)
-        knee = (.38 * side + .21 * stride if not running else reach*.6+.17, .22 * d, .49 + (lift-.115)*.6)
-        thigh = (.205 * side, 0, hip)
-        rod(thigh, knee, .164, skin, .123)
-        oval(knee, (.126,.126,.126), skin)
-        rod(knee, foot, .112, white, .095)
-        rod(thigh, Vector(thigh).lerp(Vector(knee), .76), .195, ink, .217)
-        oval(foot, (.253, .258, .129), white)
-        oval(Vector(foot) + Vector((0, 0, -.052)), (.26,.25,.084), trim)
-        oval(Vector(foot) + Vector((.06*side, -.1, .055)), (.133,.163,.077), cloth)
-    oval((0,0,hip), (.414,.285,.219), ink)
-    oval(chest, (.442,.304,.491), cloth, lean)
-    oval((lean,0,hip+.17), (.435,.302,.104), trim)
-    oval((lean,0,hip+.24), (.446,.311,.059), white)
-    # Bent off arm and a wrist that leads the rotating racket.
-    grip = [
-        (.83,-.07,1.04,.98), (.62,-.55,1.34,1.16), (.17,-.81,1.51,2.21),
-        (-.43,-.73,1.48,2.53), (-.32,-.64,1.24,2.64), (.13,-.55,1.1,2.06),
-        (.55,-.33,1.02,1.34), (.78,-.12,1.04,.94),
-    ][stroke]
-    if frame == 6:
-        grip = (.71,0,1.95,1.39)
-    elif frame == 7:
-        grip = (.63,-.03,.74,-.26)
-    for side in [-1, 1]:
-        twist = math.sin(math.pi*stroke/7) if frame >= 8 else stride*.6
-        shoulder = Vector((lean + (.34-.11*abs(twist))*side, -.20*side*twist, hip+.53))
-        wrist = Vector(grip[:3]) if side == 1 else Vector((-.73-.14*twist, .08*d+.2*twist, 1.96 if frame == 6 else hip+.20+.2*twist))
-        elbow = shoulder.lerp(wrist, .5) + Vector((.105*side, -.145, -.21))
-        rod(shoulder, elbow, .15, skin)
-        oval(elbow, (.137,.137,.137), skin)
-        rod(elbow, wrist, .125, skin)
-        rod(elbow.lerp(wrist,.6), wrist, .143, white)
-        oval(shoulder, (.211,.22,.221), trim)
-        oval(wrist, (.153,.154,.155), skin)
-    racket(Vector(grip[:3]), grip[3], gold if seat % 2 else cloth)
 
-    head = Vector((lean*1.4, 0, hip+1.13))
-    def detail(dx, dy, dz, size, color):
-        oval(head + Vector((dx,dy*d,dz)), size, color)
-    detail(0,0,0, (.53,.49,.51), skin)
-    detail(0,-.145,.115, (.555,.495,.504), hair)
-    for side in (-1,1):
-        detail(.49*side,0,-.1, (.106,.10,.134), skin)
-        detail(.46*side,.13,.05, (.066,.14,.18), hair)
-    if seat in (1,3):
-        detail(-.18, -.42, .45, (.30,.29,.31), hair)
-        detail(0, -.05, .19, (.582,.596,.116), trim)
-        detail(0, -.05, .23, (.59,.604,.076), cloth)
-        detail(0, .37, .20, (.566,.36,.049), white)
-        detail(0,-.61,.19, (.20,.06,.10), gold)
+def animal(name, fur, kit, trim):
+    root = part(name, (0, 0, 0))
+    for s in [-1, 1]:
+        x = s * .32
+        # Stout legs, striped socks and contrasting gum soles.
+        rod((x, 0, .54), (x, 0, .21), .142, white)
+        rod((x, 0, .4), (x, 0, .35), .15, trim)
+        oval((x, -.08, .147), (.246, .33, .15), white)
+        oval((x, -.08, .078), (.252, .34, .078), trim)
+        oval((x, -.18, .186), (.238, .196, .107), kit)
+        part(name + ("_Left" if s < 0 else "_Right"), (x, 0, .55), root)
+    oval((0, 0, .55), (.49, .35, .23), ink)
+    oval((0, 0, .925), (.514, .405, .52), kit, n=16)
+    oval((0, 0, .697), (.50, .395, .115), trim, n=16)
+    oval((0, 0, .749), (.51, .40, .074), white, n=16)
+    # Double lightning chevron on the back.
+    for s in [-1, 1]:
+        rod((s*.18, .38, 1.07), (0, .4, .91), .045, white)
+    oval((.22, -.37, 1.045), (.093, .036, .089), gold)
+    part(name + "_Jersey", (0, 0, .61), root)
+    for s in [-1, 1]:
+        shoulder = (.424*s, 0, 1.13)
+        paw = (.8*s, -.16, .95)
+        rod(shoulder, paw, .155, fur)
+        oval(shoulder, (.206, .214, .21), trim)
+        oval((.669*s, -.115, .99), (.155, .184, .179), white)
+        oval(paw, (.174, .186, .184), fur)
+        if s == 1:
+            racket(gold if name in ("Bunny", "Frog") else kit)
+        part(name + ("_Racket" if s > 0 else "_Paw"), shoulder, root)
+
+    if name == "Fox":
+        oval((-.34, .41, .68), (.267, .29, .56), fur, -.98)
+        oval((-.64, .42, .90), (.207, .237, .294), cream, -.98)
+    elif name != "Frog":
+        oval((0, .4, .59), (.23, .23, .23), white if name == "Bunny" else fur)
+    part(name + "_Tail", (0, .33, .56), root)
+
+    oval((0, 0, 1.839), (.862, .692, .69), fur, n=24)
+    if name == "Fox":
+        for s in [-1, 1]:
+            oval((.378*s, -.43, 1.62), (.453, .234, .294), cream, -.22*s, 16)
+        oval((0, -.604, 1.61), (.35, .18, .234), cream, n=16)
+    elif name == "Frog":
+        oval((0, -.235, 1.638), (.803, .482, .416), "cefb85", n=20)
     else:
-        detail(0,0,.343, (.589,.602,.33), cloth)
-        detail(0,.38,.23, (.604,.42,.063), trim)
-        detail(0,-.51,.265, (.33,.128,.098), white)
-        detail(0,0,.67, (.07,.07,.049), white)
-    if front:
-        detail(0,.469,.015,(.508,.117,.176), ink)
-        for side in [-1,1]:
-            detail(.211*side,.56,.03,(.189,.058,.127), trim)
-            detail(.186*side,.609,.06,(.09,.019,.021), white)
-        detail(0,.44,-.23,(.138,.036,.049), ink)
-        detail(0,.472,-.226,(.108,.025,.026), white)
+        oval((0, -.528, 1.621), (.52, .211, .267), cream, n=16)
+
+    # Big eyes sit in separate pivots so the match can blink and squint.
+    for s in [-1, 1]:
+        oval((s*.50, -.577, 1.688), (.122, .045, .073), pink)
+        if name == "Frog":
+            oval((.477*s, -.246, 2.21), (.335, .352, .35), fur, n=16)
+    if name != "Frog":
+        oval((0, -.766 if name == "Fox" else -.731, 1.706),
+             (.112, .061, .074), "d3396b" if name == "Bunny" else ink)
     else:
-        rod((lean-.11,-.291,hip+.47), (lean+.11,-.291,hip+.47), .046, white)
+        for s in [-1, 1]:
+            oval((s*.108, -.704, 1.859), (.029, .026, .042), "158377")
+    oval((0, -.716 if name == "Frog" else -.738, 1.537), (.146, .066, .093), ink)
+    oval((0, -.766 if name == "Frog" else -.782, 1.507), (.094, .037, .05), pink)
+    head = part(name + "_Head", (0, 0, 1.836), root)
 
-for seat in range(4):
-    for frame in range(16):
-        player(seat, frame)
+    for s in [-1, 1]:
+        frog = name == "Frog"
+        x, y, z = (.472*s, -.543, 2.215) if frog else (.346*s, -.621, 1.891)
+        if frog:
+            oval((x, y, z), (.231, .116, .237), white, n=16)
+            y -= .098
+        oval((x, y, z), (.118, .079, .151), ink, n=16)
+        oval((x-.036, y-.067, z+.064), (.046, .022, .047), white)
+        oval((x+.041, y-.070, z-.043), (.021, .017, .021), "bbd8ff")
+    part(name + "_Eyes", (0, 0, z), head)
 
-mesh = bpy.data.meshes.new("Roster")
-mesh.from_pydata(verts, [], faces)
-mesh.update()
-for mat in materials.values():
-    mesh.materials.append(mat)
-mesh.polygons.foreach_set("material_index", indices)
-mesh.polygons.foreach_set("use_smooth", [True] * len(indices))
-scene.collection.objects.link(bpy.data.objects.new("Players", mesh))
+    for s in [-1, 1]:
+        if name == "Fox":
+            # Broad pointed ears with cream linings, and a dark brown cap.
+            for y, size, color in [(0, 1, "592237"), (-.035, .91, fur), (-.154, .58, cream)]:
+                rows = []
+                for i, r in [(0,.83), (.19,1), (.83,.39), (.96,.21), (1,0)]:
+                    p = Vector((s*(.527 + .2*i), y, 2.12 + .76*i*size))
+                    rows.append([p + Vector((u*.323*size*r, v*.222*size*r, 0)) for u,v in circle(14)])
+                surface(rows, color)
+        elif name == "Bunny":
+            oval((s*.394, 0, 2.582), (.237, .176, .637), fur, s*.238, 16)
+            oval((s*.402, -.134, 2.634), (.134, .079, .47), "ed5081", s*.238)
+        elif name == "Bear":
+            oval((s*.626, -.015, 2.315), (.316, .225, .327), fur, n=16)
+            oval((s*.634, -.168, 2.329), (.197, .128, .204), "3456c5")
+        else:
+            oval((.23*s, -.246, 2.52), (.161, .114, .105), gold, .3*s)
+    if name == "Frog":
+        for i in [-1, 0, 1]:
+            top = (i*.284, -.224, 2.82 - abs(i)*.085)
+            rod((i*.171, -.224, 2.446), top, .138, gold, .024)
+            oval(top, (.062, .056, .062), cream)
+        oval((0, -.362, 2.53), (.061, .024, .071), "ff456d")
+    else:
+        oval((0, -.005, 2.172), (.809, .642, .178), trim, n=24)
+        oval((0, -.024, 2.194), (.804, .641, .136), kit, n=24)
+        if name == "Bear":
+            oval((0, -.534, 2.147), (.61, .362, .061), gold, n=16)
+        else:
+            for i in range(5):
+                angle = i * math.tau / 5
+                oval((-.43 + .097 * math.cos(angle), -.624, 2.2 + .097 * math.sin(angle)),
+                     (.068, .067, .068), white if name == "Bunny" else gold)
+            oval((-.43, -.68, 2.2), (.067, .06, .066), gold if name == "Bunny" else kit)
+    part(name + "_Ears", (0, 0, 2.16), head)
+    return root
+
+
+roster = [
+    animal("Fox", "ff8322", "ff483c", "b51448"),
+    animal("Bunny", "ffaccf", "ff483c", "b51448"),
+    animal("Bear", "65b8fe", "00e5d3", "1e56dc"),
+    animal("Frog", "66e87b", "00e5d3", "1e56dc"),
+]
+bpy.ops.export_scene.gltf(
+    filepath=str(folder / "mascots.glb"), export_format="GLB", export_yup=True,
+    export_vertex_color="ACTIVE", export_texcoords=False, export_normals=True,
+    export_tangents=False, export_materials="EXPORT",
+)
+
+# The fallback and the scoreboard use a single head-on group portrait.
+for index, mascot in enumerate(roster):
+    mascot.location.x = (index - 1.5) * 4.5
+camera = bpy.data.cameras.new("Lineup")
+camera.type = "ORTHO"
+camera.ortho_scale = 18
+scene.camera = bpy.data.objects.new("Camera", camera)
+scene.camera.location = (0, -20, 1.52)
+scene.camera.rotation_euler = (math.pi / 2, 0, 0)
+scene.collection.objects.link(scene.camera)
+scene.world = bpy.data.worlds.new("Studio")
+scene.world.color = (.60, .57, .74)
+for i, position in enumerate([(-3, -5, 6), (6, 3, 4)]):
+    light = bpy.data.lights.new("Studio", "SUN")
+    light.energy = 4 if not i else 6
+    light.angle = .24
+    lamp = bpy.data.objects.new("Lamp", light)
+    lamp.rotation_euler = Vector(position).to_track_quat("Z", "Y").to_euler()
+    scene.collection.objects.link(lamp)
+scene.render.engine = "CYCLES"
+scene.cycles.samples = 12
+scene.cycles.max_bounces = 2
+scene.render.film_transparent = True
+scene.render.resolution_x = 1280
+scene.render.resolution_y = 320
+scene.render.resolution_percentage = 100
+scene.render.image_settings.file_format = "WEBP"
+scene.render.image_settings.quality = 92
+scene.render.image_settings.color_mode = "RGBA"
+scene.render.filepath = str(folder / "mascots.webp")
+scene.view_settings.view_transform = "Khronos PBR Neutral"
 bpy.ops.render.render(write_still=True)

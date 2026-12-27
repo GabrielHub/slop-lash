@@ -7,12 +7,6 @@ export const Stadium = memo(function Stadium() {
   return (
     <g aria-hidden="true">
       <defs>
-        <linearGradient id="score-panel" x2="0" y2="1">
-          <stop stopColor="#344879" />
-          <stop offset=".45" stopColor="#162755" />
-          <stop offset=".46" stopColor="#0b193b" />
-          <stop offset="1" stopColor="#090d29" />
-        </linearGradient>
         <linearGradient id="sky" x2="0" y2="1">
           <stop stopColor="#120d47" />
           <stop offset=".41" stopColor="#7a3b91" />

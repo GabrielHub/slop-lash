@@ -1,22 +1,59 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useModeView, usePlayers, useRoom } from "@/room/context";
 import { useReducedAfterMount } from "@/room/moment/use-reduced";
 import { FULL_HEAT, GAME_POINT } from "../constants";
 import { champion, contactWindow, opposite, receiver, teamNames, type Side } from "../rally";
 import { Stadium } from "./stadium";
-import roster from "./players.webp";
+import { assetUrl } from "@/lib/asset-url";
+import { type MatchFrame, shotProgress } from "./match-frame";
 import s from "./serve.module.css";
 
 const colors = ["#ff8778", "#5dfff1"];
-const scale = [1.2, 0.84];
-const ground = [574, 242];
-const baseline = (side: number, lane: number) => 640 + (lane === 1 ? 1 : -1) * (side ? 157 : 295);
+const scale = [1.2, 0.79];
+const ground = [571, 236];
+const baseline = (side: number, lane: number) => 640 + (lane === 1 ? 1 : -1) * (side ? 173 : 293);
 
-/** Each modeled player occupies two rows. The second row is a complete
- * forehand from the contact frame back to the neutral stance. */
+// Keep an immediately playable court while the stage-only renderer loads.
+// Unsupported GPUs, a context loss or a failed model download stay on this court.
+function useCourt(frame: MatchFrame) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const latest = useRef(frame);
+  const [ready, setReady] = useState(false);
+  useLayoutEffect(() => {
+    latest.current = frame;
+  }, [frame]);
+  useEffect(() => {
+    const node = canvas.current;
+    const context = node?.getContext("webgl2", { antialias: true, alpha: false });
+    if (!node || !context) return;
+    const controller = new AbortController();
+    const fallback = () => {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      setReady(false);
+    };
+    node.addEventListener("webglcontextlost", fallback, { signal: controller.signal });
+    void import("./tennis")
+      .then(({ mountStage }) => {
+        if (controller.signal.aborted) return;
+        return mountStage(
+          context,
+          () => latest.current,
+          controller.signal,
+          () => setReady(true),
+          fallback,
+        );
+      })
+      .catch(fallback);
+    return () => controller.abort();
+  }, []);
+  return { canvas, ready };
+}
+
 function Athlete({
+  fallback,
   side,
   lane,
   slot,
@@ -26,6 +63,7 @@ function Athlete({
   result,
   rally,
 }: {
+  fallback: boolean;
   side: number;
   lane: number;
   slot: number;
@@ -35,24 +73,6 @@ function Athlete({
   result: "won" | "lost" | null;
   rally: boolean;
 }) {
-  const lastLane = useRef(lane);
-  const sprite = useRef<SVGGElement>(null);
-  const reduced = useReducedAfterMount();
-  useLayoutEffect(() => {
-    const running = lane !== lastLane.current;
-    lastLane.current = lane;
-    if (!sprite.current || reduced || (!running && !strike)) return;
-    const frame = (index: number) => ({ transform: "translateX(" + -256 * index + "px)" });
-    const poses = strike ? [0, 1, 2, 3, 4, 5, 6, 7] : [2, 3, 4, 5, 2, 3, 4, 5, 0];
-    const animation = sprite.current.animate(poses.map(frame), {
-      duration: strike ? 435 : 388,
-      easing: "steps(" + (poses.length - 1) + ",end)",
-    });
-    return () => animation.cancel();
-  }, [strike, lane, reduced]);
-
-  const row = (side * 2 + slot) * 2 + Number(strike);
-  const pose = result === "won" ? 6 : result === "lost" ? 7 : 0;
   const short = Array.from(name);
   return (
     <g
@@ -60,36 +80,42 @@ function Athlete({
       style={{ transform: `translate(${baseline(side, lane)}px, ${ground[side]}px)` }}
     >
       <g transform={`scale(${scale[side]})`} color={colors[side]}>
-        <ellipse rx="79" ry="20" fill="url(#footing)" />
-        <path d="M-44 0L-62 24 -47 25 -32 12 22 16 37 6 30 0Z" fill="#04233b" opacity=".23" />
-        {active && <ellipse rx="60" ry="13" fill="none" stroke="#dcff54" strokeWidth="3" />}
-        <g transform={lane ? "scale(-1 1)" : undefined}>
-          <g
-            className={
-              strike
-                ? s.strike
-                : result === "won"
-                  ? s.victory
-                  : active && rally
-                    ? s.anticipate
-                    : undefined
-            }
-          >
-            <g transform="translate(-128 -212)">
-              <g clipPath="url(#player-frame)">
-                <g transform={`translate(${-256 * pose} ${-256 * row})`}>
-                  <g ref={sprite}>
-                    <use href="#roster" />
+        {fallback && (
+          <>
+            <ellipse rx="79" ry="20" fill="url(#footing)" />
+            <path d="M-44 0L-62 24 -47 25 -32 12 22 16 37 6 30 0Z" fill="#04233b" opacity=".23" />
+            {active && <ellipse rx="60" ry="13" fill="none" stroke="#dcff54" strokeWidth="3" />}
+            <g transform={lane ? "scale(-1 1)" : undefined}>
+              <g
+                className={
+                  strike
+                    ? s.strike
+                    : result === "won"
+                      ? s.victory
+                      : active && rally
+                        ? s.anticipate
+                        : undefined
+                }
+              >
+                <g transform="translate(-128 -212)">
+                  <g clipPath="url(#player-frame)">
+                    <use href="#roster" x={-256 * (side * 2 + slot)} />
                   </g>
                 </g>
               </g>
+              {strike && (
+                <path className={s.slash} d="M99-63Q93-157-51-136Q82-142 99-63Z" fill="#fff6bc" />
+              )}
             </g>
-          </g>
-          {strike && (
-            <path className={s.slash} d="M99-63Q93-157-51-136Q82-142 99-63Z" fill="#fff6bc" />
-          )}
-        </g>
-        <g transform="translate(0 34)">
+          </>
+        )}
+        {/* Keep the far names outside the path of a down-the-line shot. */}
+        <g
+          className={s.runner}
+          style={{
+            transform: side ? `translate(${lane ? 175 : -175}px, 0)` : "translate(0, 34px)",
+          }}
+        >
           <path d="M-83-16H89L80 16H-91Z" fill={active ? "#dcff54" : "#06152d"} />
           <path d="M-83-16H-76L-85 16H-92Z" fill="currentColor" />
           <text y="7" fontSize="21" fontWeight="800" fill={active ? "#081b2e" : "#fff"}>
@@ -117,7 +143,7 @@ function Ball() {
   const from = opposite(turn);
   const x = (side: Side) => {
     const lane = teams[side].lane;
-    return baseline(side, lane) + (lane ? -1 : 1) * scale[side] * 62;
+    return baseline(side, lane) + (lane ? -1 : 1) * scale[side] * 78;
   };
   const start = x(from);
   const end = x(turn);
@@ -134,12 +160,7 @@ function Ball() {
     const ringFrames: Keyframe[] = [];
     for (let i = 0; i <= 64; i++) {
       const progress = flying ? i / 64 : 1;
-      // Finish the bounce before the first legal reply. The shrinking timing
-      // ring continues to match the phone clock until perfect contact.
-      const travel = Math.min(1, progress / opensAt);
-      const approach = Math.max(0, (travel - 0.75) * 4);
-      const eased = travel + 0.25 * approach ** 2 * (1 - approach);
-      const p = 0.95 * eased + 0.05 * progress;
+      const p = shotProgress(progress, opensAt);
       const depth = p / (p + (1 - p) * (turn === 0 ? 1.86 : 1 / 1.86));
       const cx = start + (end - start) * depth;
       const y = ground[from] + (ground[turn] - ground[from]) * depth;
@@ -236,7 +257,10 @@ function Ball() {
 }
 
 export function Stage() {
-  const { room } = useRoom().view;
+  const {
+    view: { room },
+    clockOffsetMs,
+  } = useRoom();
   const { match } = useModeView("SLOPSERVE");
   const { byId } = usePlayers();
   const final = room.status === "FINISHED";
@@ -244,6 +268,14 @@ export function Stage() {
   const serving = room.phase === "SERVE";
   const matchPoint = !point && !final && match.teams.some((team) => team.points === GAME_POINT - 1);
   const winner = final ? champion(match) : opposite(match.turn);
+  const { canvas, ready } = useCourt({
+    match,
+    phase: room.phase,
+    step: room.step,
+    start: room.phaseStartedAt - clockOffsetMs,
+    winner: final || point ? winner : null,
+    reduced: useReducedAfterMount(),
+  });
   const player = receiver(match);
   const name = byId(player)?.name ?? "";
   const hot = match.shot === "smash";
@@ -259,159 +291,196 @@ export function Stage() {
             : "Rally";
   return (
     <main className={s.stage}>
-      <svg
-        viewBox="0 0 1280 720"
-        textAnchor="middle"
-        role="img"
-        aria-label={`Coral ${match.teams[0].points}, Aqua ${match.teams[1].points}. ${
-          final || point
-            ? winner < 0
-              ? "Match ended"
-              : teamNames[winner] + (final ? " wins" : " scores")
-            : name + "'s turn"
-        }`}
-      >
-        <Stadium />
-        <defs>
-          <clipPath id="player-frame">
-            <rect width="256" height="256" />
-          </clipPath>
-          <image id="roster" href={roster.src} width="2048" height="2048" />
-          <radialGradient id="footing">
-            <stop stopColor="#031531" stopOpacity=".8" />
-            <stop offset="1" stopColor="#031531" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="fire">
-            <stop stopColor="#fff9a1" />
-            <stop offset=".48" stopColor="#ff632c" stopOpacity=".73" />
-            <stop offset="1" stopColor="#ff2d10" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="tennis-glow">
-            <stop stopColor="#ecff79" />
-            <stop offset="1" stopColor="#dfff4b" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="felt" cx=".3" cy=".2" r=".92">
-            <stop stopColor="#ffffba" />
-            <stop offset=".5" stopColor="#e0fc37" />
-            <stop offset="1" stopColor="#90c607" />
-          </radialGradient>
-        </defs>
-        {[1, 0].map((side) => {
-          const team = match.teams[side];
-          return team.players.map((id, i) => (
-            <Athlete
-              key={id}
-              side={side}
-              slot={i}
-              rally={room.phase === "RALLY"}
-              result={(final || point) && winner >= 0 ? (side === winner ? "won" : "lost") : null}
-              lane={team.players.length === 1 ? team.lane : i}
-              name={byId(id)?.name ?? ""}
-              active={!final && !point && player === id}
-              strike={
-                room.phase === "RALLY" &&
-                side !== match.turn &&
-                (team.players.length === 1 || team.lane === i)
-              }
+      <div className={s.court}>
+        <canvas ref={canvas} aria-hidden="true" data-ready={ready} />
+        <svg
+          viewBox="0 0 1280 720"
+          textAnchor="middle"
+          role="img"
+          aria-label={`Coral ${match.teams[0].points}, Aqua ${match.teams[1].points}. ${
+            final || point
+              ? winner < 0
+                ? "Match ended"
+                : teamNames[winner] + (final ? " wins" : " scores")
+              : name + "'s turn"
+          }`}
+        >
+          {!ready && <Stadium />}
+          <defs>
+            <clipPath id="player-frame">
+              <rect width="256" height="256" />
+            </clipPath>
+            <image
+              id="roster"
+              href={assetUrl("/models/slopserve/mascots.webp")}
+              width="1024"
+              height="256"
             />
-          ));
-        })}
-        {!final && !point && <Ball />}
-        {hot && room.phase === "RALLY" && (
-          <g className={s.flare} key={room.phaseGeneration}>
-            <path
-              fill="#ff9748"
-              d="M0 174 330 253 0 209ZM0 245 151 284 0 265ZM0 570 275 462 0 526ZM0 416 188 387 0 396ZM1280 174 950 253 1280 209ZM1280 245 1129 284 1280 265ZM1280 570 1005 462 1280 526ZM1280 416 1092 387 1280 396Z"
-            />
-          </g>
-        )}
-        {match.teams.map((team, side) => (
-          <g key={side} transform={`translate(${side ? 980 : 300} 27)`} color={colors[side]}>
-            <path
-              d="M-133 0H153L126 75H-155Z"
-              fill="url(#score-panel)"
-              stroke="currentColor"
-              strokeWidth="4"
-            />
-            <text
-              x="-36"
-              y="38"
-              fontSize="33"
-              fontWeight="900"
-              fontStyle="italic"
-              fill="currentColor"
-            >
-              {teamNames[side].toUpperCase()}
-            </text>
-            <text x="82" y="57" fontSize="60" fontWeight="900" fill="#fff">
-              {team.points}
-            </text>
-            {Array.from({ length: FULL_HEAT }, (_, i) => (
-              <path
-                key={i}
-                d="M0 0H30L26 10H-4Z"
-                transform={`translate(${i * 36 - 102} 50)`}
-                fill={
-                  i < team.heat ? (team.heat === FULL_HEAT ? "#ffda56" : "currentColor") : "#3a4761"
+            <clipPath id="face">
+              <circle r="31" />
+            </clipPath>
+            <linearGradient id="score-panel" x2="0" y2="1">
+              <stop stopColor="#344879" />
+              <stop offset=".45" stopColor="#162755" />
+              <stop offset=".46" stopColor="#0b193b" />
+              <stop offset="1" stopColor="#090d29" />
+            </linearGradient>
+            <radialGradient id="footing">
+              <stop stopColor="#031531" stopOpacity=".8" />
+              <stop offset="1" stopColor="#031531" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id="fire">
+              <stop stopColor="#fff9a1" />
+              <stop offset=".48" stopColor="#ff632c" stopOpacity=".73" />
+              <stop offset="1" stopColor="#ff2d10" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id="tennis-glow">
+              <stop stopColor="#ecff79" />
+              <stop offset="1" stopColor="#dfff4b" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id="felt" cx=".3" cy=".2" r=".92">
+              <stop stopColor="#ffffba" />
+              <stop offset=".5" stopColor="#e0fc37" />
+              <stop offset="1" stopColor="#90c607" />
+            </radialGradient>
+          </defs>
+          {[1, 0].map((side) => {
+            const team = match.teams[side];
+            return team.players.map((id, i) => (
+              <Athlete
+                key={id}
+                fallback={!ready}
+                side={side}
+                slot={i}
+                rally={room.phase === "RALLY"}
+                result={(final || point) && winner >= 0 ? (side === winner ? "won" : "lost") : null}
+                lane={team.players.length === 1 ? team.lane : i}
+                name={byId(id)?.name ?? ""}
+                active={!final && !point && player === id}
+                strike={
+                  room.phase === "RALLY" &&
+                  side !== match.turn &&
+                  (team.players.length === 1 || team.lane === i)
                 }
               />
-            ))}
-          </g>
-        ))}
-        <g transform="translate(640 87)">
-          <text
-            fill="#fff"
-            stroke="#081832"
-            strokeWidth="5"
-            paintOrder="stroke"
-            fontSize="29"
-            fontStyle="italic"
-            fontWeight="900"
-          >
-            {matchPoint ? "MATCH POINT" : `FIRST TO ${GAME_POINT}`}
-          </text>
-        </g>
-        {final || point ? (
-          <g transform="translate(640 337) scale(.74)">
-            <g className={s.result}>
+            ));
+          })}
+          {!ready && !final && !point && <Ball />}
+          {hot && room.phase === "RALLY" && (
+            <g className={s.flare} key={room.phaseGeneration}>
               <path
-                d="M-334-62H365L329 66H-378Z"
-                fill="#0c1937"
-                stroke={colors[winner] ?? "#fff"}
-                strokeWidth="5"
+                fill="#ff9748"
+                d="M0 174 330 253 0 209ZM0 245 151 284 0 265ZM0 570 275 462 0 526ZM0 416 188 387 0 396ZM1280 174 950 253 1280 209ZM1280 245 1129 284 1280 265ZM1280 570 1005 462 1280 526ZM1280 416 1092 387 1280 396Z"
               />
+            </g>
+          )}
+          {match.teams.map((team, side) => (
+            <g key={side} transform={`translate(${side ? 950 : 330} 27)`} color={colors[side]}>
+              <path
+                d="M-133 0H153L126 75H-155Z"
+                fill="url(#score-panel)"
+                stroke="currentColor"
+                strokeWidth="4"
+              />
+              {team.players.map((id, i) => (
+                <g key={id} transform={`translate(${(side ? 1 : -1) * (166 + 47 * i)} 37)`}>
+                  <circle
+                    r="33"
+                    stroke={player === id && !point && !final ? "#e4ff52" : "currentColor"}
+                    fill="#192451"
+                    strokeWidth="4"
+                  />
+                  <g clipPath="url(#face)">
+                    <g transform="scale(.56)">
+                      <use href="#roster" x={-128 - 256 * (side * 2 + i)} y="-104" />
+                    </g>
+                  </g>
+                </g>
+              ))}
               <text
-                y="10"
+                x="-36"
+                y="38"
+                fontSize="33"
                 fontWeight="900"
                 fontStyle="italic"
-                fontSize="65"
-                fill={colors[winner] ?? "#fff"}
+                fill="currentColor"
               >
-                {winner < 0
-                  ? "MATCH ENDED"
-                  : `${teamNames[winner].toUpperCase()} ${final ? "WINS!" : "POINT"}`}
+                {teamNames[side].toUpperCase()}
               </text>
-              <text fill="#fff" y="45" fontWeight="700" fontSize="24">
-                {final ? `Longest rally · ${match.longest} shots` : `${name} · Too ${match.miss}`}
+              <text x="82" y="57" fontSize="60" fontWeight="900" fill="#fff">
+                {team.points}
+              </text>
+              {Array.from({ length: FULL_HEAT }, (_, i) => (
+                <path
+                  key={i}
+                  d="M0 0H30L26 10H-4Z"
+                  transform={`translate(${i * 36 - 102} 50)`}
+                  fill={
+                    i < team.heat
+                      ? team.heat === FULL_HEAT
+                        ? "#ffda56"
+                        : "currentColor"
+                      : "#3a4761"
+                  }
+                />
+              ))}
+            </g>
+          ))}
+          <g transform="translate(640 87)">
+            <text
+              fill="#fff"
+              stroke="#081832"
+              strokeWidth="5"
+              paintOrder="stroke"
+              fontSize="29"
+              fontStyle="italic"
+              fontWeight="900"
+            >
+              {matchPoint ? "MATCH POINT" : `FIRST TO ${GAME_POINT}`}
+            </text>
+          </g>
+          {final || point ? (
+            <g transform="translate(640 305) scale(.68)">
+              <g className={s.result}>
+                <path
+                  d="M-334-62H365L329 66H-378Z"
+                  fill="#0c1937"
+                  stroke={colors[winner] ?? "#fff"}
+                  strokeWidth="5"
+                />
+                <text
+                  y="10"
+                  fontWeight="900"
+                  fontStyle="italic"
+                  fontSize="65"
+                  fill={colors[winner] ?? "#fff"}
+                >
+                  {winner < 0
+                    ? "MATCH ENDED"
+                    : `${teamNames[winner].toUpperCase()} ${final ? "WINS!" : "POINT"}`}
+                </text>
+                <text fill="#fff" y="45" fontWeight="700" fontSize="24">
+                  {final ? `Longest rally · ${match.longest} shots` : `${name} · Too ${match.miss}`}
+                </text>
+              </g>
+            </g>
+          ) : (
+            <g transform="translate(640 669)">
+              <text
+                fill={hot ? "#ffad56" : "#e3ff68"}
+                fontSize="32"
+                fontWeight="900"
+                fontStyle="italic"
+              >
+                {label.toUpperCase()} {serving ? "" : `×${room.step}`}
+              </text>
+              <text y="33" fill="#fff" fontWeight="700" fontSize="26">
+                {name} {serving ? "to serve" : "to return"}
               </text>
             </g>
-          </g>
-        ) : (
-          <g transform="translate(640 669)">
-            <text
-              fill={hot ? "#ffad56" : "#e3ff68"}
-              fontSize="32"
-              fontWeight="900"
-              fontStyle="italic"
-            >
-              {label.toUpperCase()} {serving ? "" : `×${room.step}`}
-            </text>
-            <text y="33" fill="#fff" fontWeight="700" fontSize="26">
-              {name} {serving ? "to serve" : "to return"}
-            </text>
-          </g>
-        )}
-      </svg>
+          )}
+        </svg>
+      </div>
     </main>
   );
 }

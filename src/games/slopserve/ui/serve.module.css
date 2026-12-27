@@ -7,11 +7,24 @@
   color: #fff;
 }
 
-.stage svg {
+.court {
+  width: min(100%, 177.7778svh);
+  aspect-ratio: 16/9;
+  position: relative;
+}
+
+.court canvas,
+.court svg {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  max-height: 100svh;
+  height: 100%;
   font-family: var(--font-urbanist), sans-serif;
+}
+
+.court canvas[data-ready="false"] {
+  opacity: 0;
 }
 
 /* The shell's corner controls sit directly over the floodlights and dark pad. */
