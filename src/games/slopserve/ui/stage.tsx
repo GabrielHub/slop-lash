@@ -4,7 +4,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useModeView, usePlayers, useRoom } from "@/room/context";
 import { useReducedAfterMount } from "@/room/moment/use-reduced";
 import { FULL_HEAT, GAME_POINT } from "../constants";
-import { champion, contactWindow, opposite, receiver, teamNames, type Side } from "../rally";
+import {
+  champion,
+  contactWindow,
+  defender,
+  opposite,
+  receiver,
+  teamNames,
+  type Side,
+} from "../rally";
+import { useContact } from "./use-contact";
 import { Stadium } from "./stadium";
 import { assetUrl } from "@/lib/asset-url";
 import { type MatchFrame, shotProgress } from "./match-frame";
@@ -59,6 +68,7 @@ function Athlete({
   slot,
   name,
   active,
+  reading,
   strike,
   result,
   rally,
@@ -69,6 +79,7 @@ function Athlete({
   slot: number;
   name: string;
   active: boolean;
+  reading: boolean;
   strike: boolean;
   result: "won" | "lost" | null;
   rally: boolean;
@@ -113,9 +124,17 @@ function Athlete({
         <g
           className={s.runner}
           style={{
-            transform: side ? `translate(${lane ? 175 : -175}px, 0)` : "translate(0, 34px)",
+            transform: side ? `translate(${lane ? 205 : -205}px, 0)` : "translate(0, 34px)",
           }}
         >
+          {reading && (
+            <g transform={`translate(${lane ? 122 : -126} 0)`}>
+              <path d="M-33-16H41L32 16H-42Z" fill="#ffcc50" />
+              <text y="7" fontSize="20" fontWeight="900" fontStyle="italic" fill="#081b2e">
+                READ
+              </text>
+            </g>
+          )}
           <path d="M-83-16H89L80 16H-91Z" fill={active ? "#dcff54" : "#06152d"} />
           <path d="M-83-16H-76L-85 16H-92Z" fill="currentColor" />
           <text y="7" fontSize="21" fontWeight="800" fill={active ? "#081b2e" : "#fff"}>
@@ -160,7 +179,7 @@ function Ball() {
     const ringFrames: Keyframe[] = [];
     for (let i = 0; i <= 64; i++) {
       const progress = flying ? i / 64 : 1;
-      const p = shotProgress(progress, opensAt);
+      const p = flying ? shotProgress(progress, opensAt) : 1;
       const depth = p / (p + (1 - p) * (turn === 0 ? 1.86 : 1 / 1.86));
       const cx = start + (end - start) * depth;
       const y = ground[from] + (ground[turn] - ground[from]) * depth;
@@ -277,13 +296,17 @@ export function Stage() {
     reduced: useReducedAfterMount(),
   });
   const player = receiver(match);
+  const reader = room.phase === "RALLY" ? defender(match) : null;
+  const readyToHit = useContact(!final && !point);
+  const charged = !serving && match.teams[match.turn].heat === FULL_HEAT;
+  const instruction = serving ? "Serve!" : charged ? "Smash!" : "Swing!";
   const name = byId(player)?.name ?? "";
   const hot = match.shot === "smash";
   const label =
     match.read && !serving
-      ? "Good read!"
+      ? "Good read · extra time"
       : serving
-        ? "Serve"
+        ? "Tap or flick"
         : hot
           ? "Smash!"
           : match.shot === "perfect"
@@ -357,6 +380,7 @@ export function Stage() {
                 lane={team.players.length === 1 ? team.lane : i}
                 name={byId(id)?.name ?? ""}
                 active={!final && !point && player === id}
+                reading={reader === id}
                 strike={
                   room.phase === "RALLY" &&
                   side !== match.turn &&
@@ -465,17 +489,26 @@ export function Stage() {
               </g>
             </g>
           ) : (
-            <g transform="translate(640 669)">
+            <g transform="translate(640 668)">
+              <path d="M-267-36H288L268 44H-287Z" fill="url(#score-panel)" />
               <text
-                fill={hot ? "#ffad56" : "#e3ff68"}
-                fontSize="32"
+                y="-9"
+                fill={match.read ? "#56ffda" : hot ? "#ffad56" : "#fff"}
+                fontSize="23"
                 fontWeight="900"
                 fontStyle="italic"
               >
-                {label.toUpperCase()} {serving ? "" : `×${room.step}`}
+                {label.toUpperCase()} {serving || match.read ? "" : `×${room.step}`}
               </text>
-              <text y="33" fill="#fff" fontWeight="700" fontSize="26">
-                {name} {serving ? "to serve" : "to return"}
+              <text
+                y="31"
+                fontSize="39"
+                fontWeight="900"
+                fontStyle="italic"
+                fill={readyToHit ? (charged ? "#ffcc50" : "#e4ff52") : "#fff"}
+              >
+                {Array.from(name).slice(0, 8).join("")} ·{" "}
+                {readyToHit ? instruction.toUpperCase() : "GET READY"}
               </text>
             </g>
           )}

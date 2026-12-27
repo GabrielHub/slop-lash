@@ -1,28 +1,74 @@
 "use client";
 
+import { useEffect } from "react";
+import { assetUrl } from "@/lib/asset-url";
+import { createSoundBank } from "@/lib/sounds";
+import { bounceAt } from "./match-frame";
 import { GAME_META } from "@/games/meta";
 import type { GameUi } from "@/room/game-ui";
 import { modeOf, useModeView, useRoom } from "@/room/context";
 import { useCue } from "@/room/effects";
 import { useMoment } from "@/room/moment/use-moment";
 import { GAME_POINT } from "../constants";
-import { champion, receiver } from "../rally";
+import { champion, contactWindow, opposite, receiver } from "../rally";
 import { tutorial } from "../tutorial/entry";
 import { Controller, ControllerLobby } from "./controller";
 import { Stage } from "./stage";
 
+const foley = createSoundBank("slopserve", {
+  strike: { src: assetUrl("/sfx/slopfight/fight-strike-1.mp3") },
+  smash: { src: assetUrl("/sfx/slopfight/fight-strike-3.mp3") },
+  bounce: { src: assetUrl("/sfx/slopfight/foundry-pop-1.mp3") },
+});
+
 function StageEffects() {
-  const { room } = useRoom().view;
+  const {
+    view: { room },
+    clockOffsetMs,
+    live,
+  } = useRoom();
   const { match } = useModeView("SLOPSERVE");
-  useCue(
-    room.phaseGeneration,
-    match.shot === "smash" ? "stamp-slam" : match.shot === "perfect" ? "vote-reveal" : "submitted",
-    room.phase === "RALLY",
+  const { teams, turn, shot, flightMs } = match;
+  const source = teams[opposite(turn)].lane;
+  const target = teams[turn].lane;
+  const { phase, phaseStartedAt, step } = room;
+  const bounce = bounceAt(flightMs, contactWindow(step, match).early);
+  useEffect(() => {
+    if (live) foley.preload();
+  }, [live]);
+  // Keep the bounce on the ball's clock. Late viewers skip past impacts.
+  useEffect(() => {
+    if (!live || phase !== "RALLY") return;
+    const elapsed = Date.now() + clockOffsetMs - phaseStartedAt;
+    if (elapsed >= bounce) return;
+    const id = window.setTimeout(
+      () =>
+        foley.play("bounce", {
+          pan: target ? 0.45 : -0.45,
+          gain: 0.64,
+          semitones: -3,
+        }),
+      bounce - elapsed,
+    );
+    return () => window.clearTimeout(id);
+  }, [phase, phaseStartedAt, clockOffsetMs, live, bounce, target]);
+  useMoment(
+    [
+      {
+        at: 0,
+        run: () =>
+          foley.play(shot === "smash" ? "smash" : "strike", {
+            pan: source ? 0.45 : -0.45,
+            gain: 0.75,
+            semitones: shot === "smash" ? 2 : shot === "perfect" ? 9 : 6,
+          }),
+        shake: shot === "smash" ? "soft" : undefined,
+      },
+    ],
+    { when: phase === "RALLY" },
   );
   useCue(room.phase, "winner-reveal", room.phase === "POINT");
-  useMoment([{ at: 0, shake: "soft" }], {
-    when: room.phase === "RALLY" && match.shot === "smash",
-  });
+
   useMoment([{ at: 0, sound: "celebration", confetti: "final" }], {
     when: room.phase === "FINAL" && champion(match) >= 0,
   });
@@ -33,7 +79,7 @@ export const slopserveUi: GameUi = {
   name: GAME_META.SLOPSERVE.name,
   theme: GAME_META.SLOPSERVE.theme,
   tagline: GAME_META.SLOPSERVE.tagline,
-  howTo: ["Choose left or right", "Swing as the rings meet", "Build Heat for a smash"],
+  howTo: ["Tap on green or hold, aim and release", "Read the next lane", "Build Heat together"],
   ambient: "confetti",
   tutorial,
   Stage,

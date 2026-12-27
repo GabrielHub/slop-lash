@@ -220,7 +220,7 @@
   user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+  touch-action: none;
   border-radius: 2rem;
   color: #fff;
 }
@@ -258,6 +258,9 @@
 }
 .pad:disabled .target {
   opacity: 0.56;
+}
+.read [aria-pressed="true"] span {
+  transform: scale(1.2);
 }
 .pad[data-power="true"] {
   --signal: #ffcc51;
@@ -335,7 +338,9 @@
 }
 .read button {
   flex: 1;
-  min-height: clamp(6.5rem, 18svh, 12rem);
+  min-height: clamp(8rem, 25svh, 15rem);
+  min-width: 0;
+  padding: 0.25rem;
   font-size: 1.25rem;
   font-weight: 800;
   cursor: pointer;
@@ -344,9 +349,17 @@
   background: linear-gradient(#286376, #13344c);
   touch-action: manipulation;
 }
+.read small {
+  font-size: 1rem;
+  font-weight: 600;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .read span {
   display: block;
-  font-size: 2.2rem;
+  font-size: 2.7rem;
   line-height: 1;
 }
 .read button[aria-pressed="true"] {

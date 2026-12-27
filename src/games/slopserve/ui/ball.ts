@@ -1,13 +1,13 @@
 import * as T from "three";
 import { contactWindow, opposite } from "../rally";
 import { halo } from "./court";
-import { type MatchFrame, shotProgress } from "./match-frame";
-import { contact } from "./mascot";
+import { BOUNCE, type MatchFrame, shotProgress } from "./match-frame";
 
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
 const yellow = new T.Color("#e3ff42");
 const orange = new T.Color("#ff3811");
 const gold = new T.Color("#ffb013");
+const mint = new T.Color("#53ffe1");
 const white = new T.Color("#fffac1");
 
 function ballMesh() {
@@ -30,7 +30,7 @@ function ballMesh() {
   return ball;
 }
 
-export function matchBall(scene: T.Scene, shadow: T.Texture) {
+export function matchBall(scene: T.Scene, shadow: T.Texture, spots: T.Vector3[]) {
   const ball = ballMesh();
   const glow = new T.Sprite(
     new T.SpriteMaterial({
@@ -76,8 +76,13 @@ export function matchBall(scene: T.Scene, shadow: T.Texture) {
     new T.MeshBasicMaterial({ transparent: true, depthWrite: false }),
   );
   splash.rotation.x = -Math.PI / 2;
+  const landing = new T.Mesh(
+    new T.RingGeometry(0.82, 1, 48),
+    new T.MeshBasicMaterial({ transparent: true, depthWrite: false }),
+  );
+  landing.rotation.x = -Math.PI / 2;
   const group = new T.Group();
-  group.add(ball, glow, trail, target, foot, streaks, splash);
+  group.add(ball, glow, trail, target, foot, streaks, splash, landing);
   scene.add(group);
   const matrix = new T.Matrix4();
   const color = new T.Color();
@@ -86,24 +91,33 @@ export function matchBall(scene: T.Scene, shadow: T.Texture) {
   return ({ match, phase, step, reduced, winner }: MatchFrame, elapsed: number) => {
     group.visible = winner === null;
     if (!group.visible) return;
-    const { shot, turn, teams, flightMs } = match;
+    const { shot, turn, read, flightMs } = match;
     const from = opposite(turn);
     const flying = phase === "RALLY";
     const smash = shot === "smash";
-    const start = contact(from, teams[from].lane);
-    const end = contact(turn, teams[turn].lane);
+    const start = spots[from];
+    const end = spots[turn];
     const progress = flying ? clamp(elapsed / flightMs) : 1;
     const opensAt = flying ? 1 - contactWindow(step, match).early / flightMs : 1;
     const position = (t: number, out: T.Vector3) => {
-      const p = shotProgress(t, opensAt);
+      const p = flying ? shotProgress(t, opensAt) : 1;
       out.lerpVectors(start, end, p);
-      out.y = 0.24 + 1.3 * (p < 0.75 ? 1 - p / 0.75 : Math.sin((p - 0.75) * Math.PI * 2));
-      if (p < 0.75) out.y += Math.sin((Math.PI * p) / 0.75) * (smash ? 1.45 : 2.02);
+      // Two ballistic segments meet on the ground at the landing mark.
+      // A successful lane read takes pace off even a smash.
+      if (p < BOUNCE) {
+        const u = p / BOUNCE;
+        const rise = read ? 2.86 : smash ? 1.32 : 2.06;
+        out.y = T.MathUtils.lerp(start.y, 0.24, u) + rise * 4 * u * (1 - u);
+      } else {
+        const u = (p - BOUNCE) / (1 - BOUNCE);
+        out.y = T.MathUtils.lerp(0.24, end.y, u * (2 - u));
+      }
       return p;
     };
     const distance = position(progress, ball.position);
     const size = 1 - 0.018 * ball.position.z;
     ball.scale.setScalar(size);
+    if (!reduced) ball.scale.y *= 1 - 0.27 * Math.max(0, 1 - Math.abs(distance - BOUNCE) * 16);
     ball.material.color.copy(smash ? white : yellow);
     ball.rotation.set(reduced ? 0 : progress * 21, progress * 2, progress * 4);
     foot.position.set(ball.position.x, 0.03, ball.position.z);
@@ -111,6 +125,16 @@ export function matchBall(scene: T.Scene, shadow: T.Texture) {
     glow.position.copy(ball.position);
     glow.scale.setScalar(smash ? 1.62 : 0.98);
     glow.material.color.copy(smash ? orange : yellow);
+    const open = progress >= opensAt;
+    landing.visible = flying && distance < BOUNCE;
+    if (landing.visible) {
+      landing.position.lerpVectors(start, end, BOUNCE);
+      landing.position.y = 0.038;
+      landing.scale.setScalar(1.18 - 0.68 * distance);
+      landing.material.color.copy(read ? mint : smash ? gold : yellow);
+      landing.material.opacity = 0.54 + 0.52 * distance;
+    }
+    target.material.color.copy(open ? yellow : white);
     target.position.copy(end);
     target.lookAt(0, 10.6, 22);
     target.scale.setScalar((1 + 1.7 * (1 - progress)) * (1 - 0.018 * end.z));
@@ -124,7 +148,9 @@ export function matchBall(scene: T.Scene, shadow: T.Texture) {
         const r = Math.sqrt(t) * (smash ? 0.242 : 0.17);
         matrix.makeScale(r, r, r).setPosition(sample);
         trail.setMatrixAt(i, matrix);
-        if (smash) {
+        if (read) {
+          color.copy(mint).lerp(white, t * t);
+        } else if (smash) {
           color
             .copy(orange)
             .lerp(gold, t ** 2)
@@ -158,12 +184,12 @@ export function matchBall(scene: T.Scene, shadow: T.Texture) {
       streaks.instanceMatrix.needsUpdate = true;
       streaks.instanceColor!.needsUpdate = true;
     }
-    splash.visible = flying && !reduced && distance >= 0.75 && distance < 0.98;
+    splash.visible = flying && !reduced && distance >= BOUNCE && distance < 0.98;
     if (splash.visible) {
-      const t = (distance - 0.75) / 0.23;
-      splash.position.lerpVectors(start, end, 0.75);
+      const t = (distance - BOUNCE) / 0.23;
+      splash.position.lerpVectors(start, end, BOUNCE);
       splash.position.y = 0.035;
-      splash.material.color.copy(smash ? orange : white);
+      splash.material.color.copy(read ? mint : smash ? orange : white);
       splash.scale.setScalar(0.3 + t * 1.07);
       splash.material.opacity = 1 - t;
     }

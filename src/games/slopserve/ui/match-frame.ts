@@ -9,10 +9,21 @@ export type MatchFrame = {
   reduced: boolean;
 };
 
-// Finish the bounce before the first legal reply. The timing ring continues
-// to track the phone clock independently all the way to perfect contact.
+export const BOUNCE = 0.75;
+const IMPACT = 0.035;
+
+// A few frames of compression at the strings, then a fast flight, a bounce
+// and a short stretch of slow motion in the legal return window.
 export function shotProgress(progress: number, opensAt: number) {
-  const travel = Math.min(1, progress / opensAt);
-  const approach = Math.max(0, (travel - 0.75) * 4);
-  return 0.95 * (travel + 0.25 * approach ** 2 * (1 - approach)) + 0.05 * progress;
+  const travel = Math.max(0, (progress - IMPACT) / (opensAt - IMPACT));
+  if (travel < BOUNCE) return travel;
+  if (progress >= 1) return 1;
+  if (travel >= 1) return 0.97 + (0.03 * (progress - opensAt)) / (1 - opensAt);
+  const t = (travel - BOUNCE) / (1 - BOUNCE);
+  return BOUNCE + 0.22 * t * (1 + t * (1 - t));
+}
+
+export function bounceAt(flightMs: number, early: number) {
+  const hold = IMPACT * flightMs;
+  return hold + BOUNCE * (flightMs - hold - early);
 }

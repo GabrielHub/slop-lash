@@ -86,7 +86,8 @@ export async function mountStage(
   const crowd = buildCourt(scene);
   const shadow = halo(["#021531", "#05193b94", "#041a4000"]);
   const players = Array.from({ length: 4 }, (_, i) => playerRig(roster, i, shadow));
-  const ball = matchBall(scene, shadow);
+  const spots: T.Vector3[] = [];
+  const ball = matchBall(scene, shadow, spots);
   const tick = (now: number) => {
     if (signal.aborted) return;
     const state = current();
@@ -110,10 +111,11 @@ export async function mountStage(
     crowd(state.reduced ? 0 : (cheer ? 0.12 : 0.038) * Math.abs(Math.sin(now * 0.006)));
     // Short dolly on contact, always settled again before the receiving window.
     const punch = rally && !state.reduced ? Math.sin(Math.PI * Math.min(1, elapsed / 580)) : 0;
-    camera.position.z = 22 - punch * (cheer ? 0.62 : 0.23);
-    camera.position.x = punch * (state.match.teams[state.match.turn].lane ? -0.38 : 0.38);
+    camera.position.z = 22 - punch * (cheer ? 0.92 : 0.38);
+    camera.position.x = punch * (state.match.teams[state.match.turn].lane ? -0.69 : 0.69);
+    camera.position.y = 10.6 - punch * (cheer ? 0.48 : 0.25);
     camera.lookAt(0, 0, 0);
-    for (const move of players) move(state, elapsed, now);
+    for (const move of players) move(state, elapsed, now, spots);
     ball(state, elapsed);
     try {
       renderer.render(scene, camera);
