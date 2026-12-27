@@ -74,7 +74,7 @@ afterEach(() => {
 describe("rooms", () => {
   test.each([
     ["SLOPSERVE", "SERVE", 1],
-    ["SLOPSPIN", "LAUNCH", 5],
+    ["SLOPSPIN", "BUILD", 5],
     ["SLOPHAUL", "HAUL", 3],
   ] as const)(
     "%s keeps a fixed clock and starts a fresh arcade rematch",

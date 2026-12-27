@@ -1,10 +1,13 @@
 import {
   BATTLE_MS,
+  BUILD_SECONDS,
+  ULT_READY_MS,
   LAUNCH_SECONDS,
   RESULT_SECONDS,
   TOTAL_ROUNDS,
 } from "@/games/slopspin/constants";
 import type { Input } from "@/games/slopspin/battle";
+import { DEFAULT_LOADOUT, type Loadout } from "@/games/slopspin/abilities";
 import { FIXTURE_NOW, fixturePlayer, fixtureView, type Fixture } from "./base";
 
 const launches = [
@@ -14,15 +17,16 @@ const launches = [
   { x: -0.6, y: -0.7 },
 ];
 const events: Input[] = [
-  { seat: 1, at: 640, dash: { x: -1, y: 0 } },
-  { seat: 2, at: 1000, dash: { x: 0, y: 1 } },
-  { seat: 2, at: 1500, dash: "guard" },
-  { seat: 3, at: 1600, dash: { x: -0.7, y: 0.7 } },
-  { seat: 0, at: 2000, dash: { x: 0.7, y: -0.7 } },
-  { seat: 1, at: 3600, dash: { x: 0, y: -1 } },
+  { seat: 1, at: 640, move: "basic" },
+  { seat: 2, at: 1000, move: "skill" },
+  { seat: 0, at: 1600, move: "basic" },
+  { seat: 3, at: 2800, move: "skill" },
+  { seat: 1, at: ULT_READY_MS + 500, move: "ult" },
+  { seat: 0, at: ULT_READY_MS + 3000, move: "ult" },
 ];
+const alternate: Loadout = { basic: "hook", skill: "burst", ult: "vortex" };
 
-function fixture(phase: string, label: string, count = 4, elapsed = 0): Fixture {
+function fixture(phase: string, label: string, count = 4, elapsed = 0, suffix = ""): Fixture {
   const lobby = phase === "LOBBY";
   const final = phase === "FINAL";
   const result = phase === "RESULT" || final;
@@ -33,10 +37,16 @@ function fixture(phase: string, label: string, count = 4, elapsed = 0): Fixture 
     );
   const started = FIXTURE_NOW - elapsed;
   const duration =
-    phase === "LAUNCH" ? LAUNCH_SECONDS * 1000 : result ? RESULT_SECONDS * 1000 : BATTLE_MS;
+    phase === "BUILD"
+      ? BUILD_SECONDS * 1000
+      : phase === "LAUNCH"
+        ? LAUNCH_SECONDS * 1000
+        : result
+          ? RESULT_SECONDS * 1000
+          : BATTLE_MS;
   const visible = phase === "BATTLE" || result;
   return {
-    id: "slopspin-" + phase.toLowerCase() + (count === 2 ? "-duel" : ""),
+    id: "slopspin-" + phase.toLowerCase() + (count === 2 ? "-duel" : suffix),
     label,
     view: fixtureView(
       players,
@@ -54,6 +64,7 @@ function fixture(phase: string, label: string, count = 4, elapsed = 0): Fixture 
         kind: "SLOPSPIN",
         seats: players.map((p) => p.id),
         ready: players.map((_, i) => visible || i === 1),
+        loadouts: players.map((_, i) => (i % 2 ? alternate : DEFAULT_LOADOUT)),
         launches: players.map((_, i) => (visible ? launches[i] : null)),
         events: phase === "BATTLE" ? events.filter((event) => event.seat < count) : [],
         spin: result ? [38, 0, 16, 0] : [],
@@ -65,9 +76,12 @@ function fixture(phase: string, label: string, count = 4, elapsed = 0): Fixture 
 
 export const slopspinFixtures = [
   fixture("LOBBY", "Arena lobby"),
+  fixture("BUILD", "Build your top"),
   fixture("LAUNCH", "Aim a launch"),
   fixture("BATTLE", "Four-way clash", 4, 700),
-  fixture("BATTLE", "Duel with open rim", 2, 7000),
+  fixture("BATTLE", "Vortex cinematic", 4, ULT_READY_MS + 500, "-vortex"),
+  fixture("BATTLE", "Comet cinematic", 4, ULT_READY_MS + 3000, "-comet"),
+  fixture("BATTLE", "Duel with open rim", 2, 15000),
   fixture("RESULT", "Round winner"),
   fixture("FINAL", "Match standings"),
 ];

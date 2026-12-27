@@ -1,5 +1,5 @@
 import { boosted, RIM, type Battle, type Vector } from "../battle";
-import { OPEN_RIM_MS } from "../constants";
+import { GHOST_DELAY_MS, GHOST_RADIUS, OPEN_RIM_MS } from "../constants";
 
 type Context = CanvasRenderingContext2D;
 type Paint = string | CanvasGradient;
@@ -341,7 +341,18 @@ export function drawBattle(
 
   for (let index = state.impacts.length - 1; index >= 0; index--) {
     const hit = state.impacts[index];
-    if (time - hit.at > 640) break;
+    if (time - hit.at > GHOST_DELAY_MS + 350) break;
+    if (hit.kind === "ghost") {
+      const age = (time - hit.at) / GHOST_DELAY_MS;
+      const color = COLORS[hit.seat];
+      ctx.save();
+      ctx.translate(hit.x, hit.y);
+      disk(ctx, GHOST_RADIUS, color + "33");
+      ring(ctx, GHOST_RADIUS, 10, color);
+      ring(ctx, GHOST_RADIUS * Math.max(0.01, Math.abs(1 - age)), 15, "#ffffff");
+      ctx.restore();
+      continue;
+    }
     const out = hit.kind === "out";
     const life = (time - hit.at) / (out ? 640 : 280);
     if (life < 0 || life >= 1) continue;
@@ -350,7 +361,7 @@ export function drawBattle(
     ctx.save();
     ctx.translate(hit.x, hit.y);
     ctx.globalAlpha = 1 - life;
-    if (reduced || hit.kind === "dash" || hit.kind === "rail") {
+    if (reduced || hit.kind === "rush" || hit.kind === "hook" || hit.kind === "rail") {
       ring(ctx, 80 + (reduced ? 25 : life * 180), 18, color);
     } else {
       const flare = flares.get(color) ?? sparks(color);
@@ -366,4 +377,31 @@ export function drawBattle(
     }
     ctx.restore();
   }
+}
+
+/** Low-power path for browsers without a WebGL2 context. */
+export function flatArena(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext("2d")!;
+  const trails: Trails = [];
+  let floor: HTMLCanvasElement | undefined;
+  const resize = new ResizeObserver(() => {
+    const width = Math.min(1500, Math.round(canvas.clientWidth * window.devicePixelRatio));
+    if (!width || (floor && canvas.width === width)) return;
+    canvas.width = canvas.height = width;
+    floor = bowl(width);
+  });
+  resize.observe(canvas);
+  return {
+    draw(
+      state: Battle,
+      elapsed: number,
+      ready: (boolean | null)[] | null,
+      seat: number,
+      aim: Vector | null,
+      reduced: boolean,
+    ) {
+      if (floor) drawBattle(ctx, floor, state, elapsed, ready, seat, aim, reduced, trails);
+    },
+    dispose: () => resize.disconnect(),
+  };
 }

@@ -102,7 +102,7 @@ export const GAME_META = {
   },
   SLOPSPIN: {
     name: "SlopSpin",
-    tagline: "Launch your top. Rule the ring.",
+    tagline: "Build your top. Rule the ring.",
     theme: "slopspin",
     accent: "var(--punch)",
     supportsNarrator: false,

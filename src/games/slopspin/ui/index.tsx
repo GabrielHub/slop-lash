@@ -101,7 +101,7 @@ function StageEffects() {
     ready.filter(Boolean).length,
     room.phaseGeneration,
     "submitted",
-    room.phase === "LAUNCH",
+    room.phase === "BUILD" || room.phase === "LAUNCH",
   );
   return null;
 }
@@ -112,31 +112,40 @@ export const slopspinUi: GameUi = {
   theme: GAME_META.SLOPSPIN.theme,
   ambient: "stars",
   tutorial,
-  howTo: ["Swipe far to launch", "Dash into rival tops", "Most spin wins the round"],
+  howTo: ["Pick three abilities", "Swipe to launch and tap to attack", "Out? Plant ghost pulses"],
   Stage: () => <Screen phone={false} />,
   Controller: () => <Screen phone />,
   StageEffects,
   phaseLabel: ({ room }) =>
-    room.phase === "LAUNCH"
-      ? "Launch"
-      : room.phase === "BATTLE"
-        ? "Battle"
-        : room.phase === "RESULT"
-          ? "Results"
-          : "Final",
+    room.phase === "BUILD"
+      ? "Build"
+      : room.phase === "LAUNCH"
+        ? "Launch"
+        : room.phase === "BATTLE"
+          ? "Battle"
+          : room.phase === "RESULT"
+            ? "Results"
+            : "Final",
   advanceLabel: ({ room }) =>
-    room.phase === "LAUNCH"
-      ? "Skip round"
-      : room.phase === "BATTLE"
-        ? "Resolve battle"
-        : room.round === room.totalRounds
-          ? "Final scores"
-          : "Next round",
+    room.phase === "BUILD"
+      ? "Use defaults"
+      : room.phase === "LAUNCH"
+        ? "Skip round"
+        : room.phase === "BATTLE"
+          ? "Resolve battle"
+          : room.round === room.totalRounds
+            ? "Final scores"
+            : "Next round",
   sceneKey: ({ room }) => (room.status === "PLAYING" ? "arena" : room.status),
   needsInput: (view) => {
     const mode = modeOf(view, "SLOPSPIN");
     const me = view.me?.playerId;
-    return !!me && !!mode && view.room.phase === "LAUNCH" && !mode.ready[mode.seats.indexOf(me)];
+    return (
+      !!me &&
+      !!mode &&
+      ["BUILD", "LAUNCH"].includes(view.room.phase) &&
+      !mode.ready[mode.seats.indexOf(me)]
+    );
   },
   playsOwnPhaseCue: ({ room }) => room.phase === "RESULT" || room.status === "FINISHED",
   ambientEnergy: ({ room }) => (room.phase === "BATTLE" ? "hype" : "calm"),

@@ -1,20 +1,42 @@
-import { BATTLE_MS, DASH_MS, OPEN_RIM_MS } from "./constants";
+import { DEFAULT_LOADOUT, type Loadout, type Slot } from "./abilities";
+import {
+  BASIC_MS,
+  BATTLE_MS,
+  BURST_RADIUS,
+  GHOST_DELAY_MS,
+  GHOST_MS,
+  GHOST_RADIUS,
+  OPEN_RIM_MS,
+  SKILL_MS,
+  ULT_DELAY_MS,
+  ULT_READY_MS,
+  VORTEX_RADIUS,
+} from "./constants";
 
 export type Vector = { x: number; y: number };
-export type Input = { seat: number; at: number; dash: Vector | "guard" | null };
+export type Move = Slot | Vector;
+export type Input = { seat: number; at: number; move: Move | null };
 
 export const STEP_MS = 20;
 export const RIM = 1000;
 export const RADIUS = 121;
-export const BOOST_MS = 380;
-export const CAN_DASH_AT = 600;
+const READY_MS = 600;
+export const COMET_MS = 480;
+const HOOK_MS = 580;
+const RUSH_MS = 460;
 export const GUARD_MS = 520;
 
 type Top = Vector & {
   vx: number;
   vy: number;
   spin: number;
-  nextDash: number;
+  loadout: Loadout;
+  nextBasic: number;
+  nextSkill: number;
+  ultAt: number;
+  nextGhost: number;
+  ghost: Vector | null;
+  boostUntil: number;
   struckAt: number;
   guardUntil: number;
 };
@@ -22,7 +44,7 @@ type Top = Vector & {
 export type Impact = Vector & {
   at: number;
   seat: number;
-  kind: "dash" | "hit" | "counter" | "rail" | "out";
+  kind: Loadout[Slot] | "ghost" | "shove" | "hit" | "rail" | "out";
 };
 
 export type Battle = {
@@ -52,7 +74,11 @@ const STARTS = [
   ],
 ];
 
-export function startBattle(launches: (Vector | null)[], round: number): Battle {
+export function startBattle(
+  launches: (Vector | null)[],
+  round: number,
+  loadouts?: Loadout[],
+): Battle {
   const starts = STARTS[launches.length - 2];
   const tops = launches.map((launch, index) => {
     const [x, y] = starts[(index + round - 1) % starts.length];
@@ -65,7 +91,13 @@ export function startBattle(launches: (Vector | null)[], round: number): Battle 
       vx: (launch?.x ?? 0) * speed,
       vy: (launch?.y ?? 0) * speed,
       spin: launch ? Math.round(78 + 22 * power) : 0,
-      nextDash: CAN_DASH_AT,
+      loadout: loadouts?.[index] ?? DEFAULT_LOADOUT,
+      nextBasic: READY_MS,
+      nextSkill: READY_MS,
+      ultAt: 0,
+      nextGhost: BATTLE_MS + 1,
+      ghost: null,
+      boostUntil: 0,
       struckAt: -1000,
       guardUntil: 0,
     };
@@ -74,7 +106,7 @@ export function startBattle(launches: (Vector | null)[], round: number): Battle 
 }
 
 export function boosted(top: Top, at: number) {
-  return top.guardUntil <= at && top.nextDash - DASH_MS + BOOST_MS > at;
+  return top.boostUntil > at;
 }
 
 function impact(state: Battle, seat: number, kind: Impact["kind"], { x, y }: Vector) {
@@ -84,7 +116,10 @@ function impact(state: Battle, seat: number, kind: Impact["kind"], { x, y }: Vec
 function drain(state: Battle, seat: number, amount: number) {
   const top = state.tops[seat];
   top.spin = Math.max(0, top.spin - amount);
-  if (!top.spin) impact(state, seat, "out", top);
+  if (!top.spin) {
+    top.nextGhost = state.at + 360;
+    impact(state, seat, "out", top);
+  }
 }
 
 function move(state: Battle, seat: number) {
@@ -96,12 +131,12 @@ function move(state: Battle, seat: number) {
   top.vy = top.vy * 0.985 - top.y * 0.00125 + top.x * 0.00035;
   top.x += top.vx;
   top.y += top.vy;
-  if (state.at % 500 === 0) drain(state, seat, 1);
+  if (state.at % 1000 === 0) drain(state, seat, 1);
   if (!top.spin) return;
   const distance = Math.sqrt(top.x ** 2 + top.y ** 2);
   if (distance <= RIM - RADIUS) return;
   // Only a rival's recent impact can throw a top out. A player can
-  // still bank a dash off the rim to set up a returning hit.
+  // still bank a rush off the rim to set up a returning hit.
   if (state.at >= OPEN_RIM_MS && state.at - top.struckAt < 500) {
     drain(state, seat, top.spin);
     return;
@@ -120,10 +155,26 @@ function move(state: Battle, seat: number) {
 // Evaluate every contact against the same post-movement positions and velocities.
 // A three- or four-way hit must not favor whichever seat the loop visits last.
 function impulse() {
-  return { x: 0, y: 0, vx: 0, vy: 0, damage: 0, struck: false };
+  return { x: 0, y: 0, vx: 0, vy: 0, damage: 0, struck: false, stop: false };
 }
 
 type Impulse = ReturnType<typeof impulse>;
+
+function applyChanges(state: Battle, changes: Impulse[]) {
+  for (let i = 0; i < changes.length; i++) {
+    const delta = changes[i];
+    if (!delta) continue;
+    const top = state.tops[i];
+    top.x += delta.x;
+    top.y += delta.y;
+    top.vx += delta.vx;
+    top.vy += delta.vy;
+    if (delta.struck) top.struckAt = state.at;
+    if (delta.stop) top.boostUntil = 0;
+    if (delta.damage) drain(state, i, delta.damage);
+  }
+  changes.length = 0;
+}
 
 function collide(state: Battle, i: number, j: number, changes: Impulse[]) {
   const a = state.tops[i];
@@ -147,26 +198,27 @@ function collide(state: Battle, i: number, j: number, changes: Impulse[]) {
   const right = -(b.vx * nx + b.vy * ny);
   const closing = left + right;
   if (closing <= 0) return;
+  da.stop = db.stop = true;
   // A counter stops a rush. Only a solid incoming hit earns the reflection.
   const guardA = a.guardUntil > state.at;
   const guardB = b.guardUntil > state.at;
   if (guardA !== guardB && (guardA ? right : left) > 8) {
     const sign = guardA ? 1 : -1;
     const target = guardA ? db : da;
-    const impulse = sign * (Math.min(85, closing * 1.6) + 18);
-    target.vx += nx * impulse;
-    target.vy += ny * impulse;
-    target.damage += Math.round(6 + closing * 0.27);
+    const force = sign * (Math.min(138, closing * 1.6) + 16);
+    target.vx += nx * force;
+    target.vy += ny * force;
+    target.damage += Math.round(3 + closing * 0.1);
     target.struck = true;
     impact(state, guardA ? i : j, "counter", { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
     return;
   }
   // Head-on hits transfer momentum. A well-timed boost punches through
   // passive opponents, but two simultaneous boosts cancel the advantage.
-  const pushA = boosted(a, state.at) && left > 0 ? 1 : 0;
-  const pushB = boosted(b, state.at) && right > 0 ? 1 : 0;
+  const pushA = left > 0 ? attackPower(a, state.at) : 0;
+  const pushB = right > 0 ? attackPower(b, state.at) : 0;
   const force = Math.max(12, closing * 0.94);
-  const breakthrough = (pushA - pushB) * 13;
+  const breakthrough = (pushA - pushB) * 10;
   da.vx -= nx * (force - breakthrough);
   da.vy -= ny * (force - breakthrough);
   db.vx += nx * (force + breakthrough);
@@ -178,40 +230,184 @@ function collide(state: Battle, i: number, j: number, changes: Impulse[]) {
     x: (a.x + b.x) / 2,
     y: (a.y + b.y) / 2,
   });
-  // A clean dash protects the attacking top. Clashing boosts damage both.
+  // A clean strike protects the attacker. Clashing boosts damage both.
   if (!guardA && pushB >= pushA)
-    da.damage += Math.round(3 + Math.max(0, right) * 0.22 + (pushB - pushA) * 9);
+    da.damage += Math.round(0.75 + Math.max(0, right) * 0.055 + (pushB - pushA) * 4.5);
   if (!guardB && pushA >= pushB)
-    db.damage += Math.round(3 + Math.max(0, left) * 0.22 + (pushA - pushB) * 9);
+    db.damage += Math.round(0.75 + Math.max(0, left) * 0.055 + (pushA - pushB) * 4.5);
 }
 
-export function canMove(top: Top, at: number, move: Vector | "guard") {
-  return (
-    top.spin > 0 && (move === "guard" ? !top.guardUntil && at >= CAN_DASH_AT : at >= top.nextDash)
-  );
+function cometActive(top: Top, at: number) {
+  const elapsed = at - top.ultAt - ULT_DELAY_MS;
+  return top.ultAt > 0 && top.loadout.ult === "comet" && elapsed >= 0 && elapsed < COMET_MS;
 }
 
-function applyInput(state: Battle, { seat, dash }: Input) {
+function attackPower(top: Top, at: number) {
+  if (!boosted(top, at)) return 0;
+  return cometActive(top, at) ? 3 : 1;
+}
+
+export function canMove(top: Top, at: number, move: Move) {
+  if (typeof move !== "string") {
+    return (
+      !top.spin &&
+      at >= top.nextGhost &&
+      at + GHOST_DELAY_MS <= BATTLE_MS &&
+      move.x ** 2 + move.y ** 2 <= RIM ** 2
+    );
+  }
+  if (!top.spin || at > BATTLE_MS || at < top.guardUntil) return false;
+  if (top.ultAt && (at < top.ultAt + ULT_DELAY_MS || cometActive(top, at))) return false;
+  if (move === "basic") return at >= top.nextBasic;
+  if (move === "skill") return at >= top.nextSkill;
+  return !top.ultAt && at >= ULT_READY_MS && at + ULT_DELAY_MS <= BATTLE_MS;
+}
+
+function applyInput(state: Battle, { seat, move }: Input) {
   const top = state.tops[seat];
-  if (!top.spin) return;
-  if (!dash) {
+  if (!move) {
+    // A forfeit never becomes a ghost, even if the player already went out.
     top.spin = 0;
+    top.nextGhost = BATTLE_MS + 1;
+    top.ghost = null;
     return;
   }
-  if (!canMove(top, state.at, dash)) return;
-  if (dash === "guard") {
-    top.vx *= 0.15;
-    top.vy *= 0.15;
-    top.guardUntil = state.at + GUARD_MS;
-    top.nextDash = Math.max(top.nextDash, top.guardUntil);
-    top.struckAt = -1000;
+  if (!canMove(top, state.at, move)) return;
+  if (typeof move !== "string") {
+    top.nextGhost = state.at + GHOST_MS;
+    top.ghost = move;
+    impact(state, seat, "ghost", move);
     return;
   }
-  top.nextDash = state.at + DASH_MS;
-  const speed = 53 / Math.sqrt(dash.x ** 2 + dash.y ** 2);
-  top.vx = top.vx * 0.24 + dash.x * speed;
-  top.vy = top.vy * 0.24 + dash.y * speed;
-  impact(state, seat, "dash", top);
+  const action = top.loadout[move];
+  if (move === "basic") {
+    top.nextBasic = state.at + BASIC_MS;
+    top.boostUntil = state.at + (action === "hook" ? HOOK_MS : RUSH_MS);
+  } else if (move === "skill") {
+    top.nextSkill = state.at + SKILL_MS;
+    if (action === "counter") {
+      top.vx *= 0.15;
+      top.vy *= 0.15;
+      top.struckAt = -1000;
+      top.boostUntil = 0;
+      top.guardUntil = state.at + GUARD_MS;
+      return; // The counter flare marks a successful reflection.
+    }
+  } else {
+    top.ultAt = state.at;
+    top.boostUntil = 0;
+    top.vx *= 0.25;
+    top.vy *= 0.25;
+  }
+  impact(state, seat, action, top);
+}
+
+// Select from the same positions for every seat. Break equal-distance ties
+// in the direction of the bowl's rotation, independent of seat number.
+function nearest(state: Battle, top: Top) {
+  let best = Infinity;
+  let target: Top | undefined;
+  for (const rival of state.tops) {
+    if (!rival.spin || rival === top) continue;
+    const dx = rival.x - top.x,
+      dy = rival.y - top.y;
+    const distance = dx * dx + dy * dy - (top.x * dy - top.y * dx) * 1e-5;
+    if (distance < best) {
+      best = distance;
+      target = rival;
+    }
+  }
+  return target;
+}
+
+function steer(state: Battle, top: Top) {
+  const comet = cometActive(top, state.at);
+  const age = state.at - (top.nextBasic - BASIC_MS);
+  const hook = !comet && top.loadout.basic === "hook";
+  if (!hook && !comet && age !== 0) return;
+  const target = nearest(state, top);
+  if (!target) return;
+  const x = target.x - top.x,
+    y = target.y - top.y;
+  // Hook sweeps wide before curling into the target. Rush commits to the
+  // initial line. Comet tracks at full speed until its first collision.
+  const bend = hook ? Math.max(0, 1.3 - age / 200) : 0;
+  const dx = x - y * bend,
+    dy = y + x * bend;
+  const speed = (comet ? 78 : hook ? 49 : 53) / (Math.sqrt(dx * dx + dy * dy) || 1);
+  top.vx = dx * speed;
+  top.vy = dy * speed;
+}
+
+function pulse(
+  state: Battle,
+  changes: Impulse[],
+  seat: number,
+  origin: Vector,
+  radius: number,
+  force: number,
+  damage: number,
+) {
+  for (let i = 0; i < state.tops.length; i++) {
+    const target = state.tops[i];
+    if (i === seat || !target.spin) continue;
+    const x = target.x - origin.x,
+      y = target.y - origin.y;
+    const d = Math.sqrt(x * x + y * y);
+    if (d > radius) continue;
+    if (target.guardUntil > state.at) {
+      if (damage) {
+        const reflected = (changes[seat] ??= impulse());
+        reflected.vx -= (x / (d || 1)) * force * 0.7;
+        reflected.vy -= (y / (d || 1)) * force * 0.7;
+        reflected.damage += Math.round(damage * 0.7);
+        reflected.struck = true;
+        reflected.stop = true;
+        impact(state, i, "counter", target);
+      }
+      continue;
+    }
+    const delta = (changes[i] ??= impulse());
+    const strength = (force * (1 - (d / radius) * 0.4)) / (d || 1);
+    delta.vx += x * strength;
+    delta.vy += y * strength;
+    if (damage) {
+      delta.struck = true;
+      delta.stop = true;
+      delta.damage += damage;
+      impact(state, seat, "hit", target);
+    } else if (d > 0 && !state.tops[seat].spin) {
+      // A ghost gets contact feedback only when its pulse actually moves a rival.
+      impact(state, seat, "shove", target);
+    }
+  }
+}
+
+function abilities(state: Battle, changes: Impulse[]) {
+  for (let i = 0; i < state.tops.length; i++) {
+    const top = state.tops[i];
+    if (!top.spin) {
+      if (top.ghost && state.at === top.nextGhost - GHOST_MS + GHOST_DELAY_MS) {
+        pulse(state, changes, i, top.ghost, GHOST_RADIUS, 22, 0);
+        top.ghost = null;
+      }
+      continue;
+    }
+    if (top.ultAt) {
+      const release = top.ultAt + ULT_DELAY_MS;
+      if (top.loadout.ult === "vortex") {
+        if (state.at < release) pulse(state, changes, i, top, RIM * 2, -2.1, 0);
+        if (state.at === release) pulse(state, changes, i, top, VORTEX_RADIUS, 56, 14);
+      } else if (state.at === release) {
+        top.boostUntil = state.at + COMET_MS;
+      }
+    }
+    if (top.loadout.skill === "burst" && state.at === top.nextSkill - SKILL_MS) {
+      pulse(state, changes, i, top, BURST_RADIUS, 46, 9);
+    }
+    if (boosted(top, state.at)) steer(state, top);
+  }
+  applyChanges(state, changes);
 }
 
 /** In-place for animation. New inputs restart the short replay on every screen. */
@@ -221,25 +417,14 @@ export function advanceBattle(state: Battle, events: Input[], elapsed: number) {
   while (!state.over && state.at + STEP_MS <= elapsed) {
     state.at += STEP_MS;
     while (next >= 0 && events[next]?.at <= state.at) applyInput(state, events[next++]);
-    let alive = 0;
+    abilities(state, changes);
     for (let i = 0; i < state.tops.length; i++) move(state, i);
     for (let i = 0; i < state.tops.length; i++) {
       for (let j = i + 1; j < state.tops.length; j++) collide(state, i, j, changes);
     }
-    for (let i = 0; i < state.tops.length; i++) {
-      const top = state.tops[i];
-      const delta = changes[i];
-      if (delta) {
-        top.x += delta.x;
-        top.y += delta.y;
-        top.vx += delta.vx;
-        top.vy += delta.vy;
-        if (delta.struck) top.struckAt = state.at;
-        drain(state, i, delta.damage);
-      }
-      if (top.spin) alive++;
-    }
-    changes.length = 0;
+    applyChanges(state, changes);
+    let alive = 0;
+    for (const top of state.tops) if (top.spin) alive++;
     state.over = alive < 2 || state.at >= BATTLE_MS;
   }
   return state;

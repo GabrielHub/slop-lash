@@ -9,11 +9,12 @@ import type { TutorialScene } from "@/tutorial/spec";
 const ice = "#61f5ff";
 const fire = "#ff6455";
 const labels: Record<string, string[]> = {
-  tops: ["LAST TOP", "STANDING"],
+  tops: ["BUILD", "YOUR TOP"],
   launch: ["SWIPE", "FAR"],
-  dash: ["DASH", "& HIT"],
-  bank: ["BANK", "SHOT"],
-  counter: ["COUNTER", "ONCE"],
+  basic: ["TAP TO", "ATTACK"],
+  counter: ["TIME YOUR", "SKILL"],
+  ult: ["UNLEASH", "YOUR ULT"],
+  ghost: ["GHOST", "PULSE"],
   rim: ["RING", "OUT!"],
   win: ["MOST", "SPIN"],
 };
@@ -81,12 +82,11 @@ function Arena({ t, id = "spot", elapsed = t }: { t: number; id?: string; elapse
   const meet = 1 - progress(time, 0.85, 0.4, ease.in) + progress(time, 1.25, 0.58, ease.out);
   const out = id === "rim" ? progress(time, 1.25, 0.48, ease.out) : 0;
   const hero = poster || id === "tops";
-  const bank = id === "bank";
+  const ghost = id === "ghost";
   const counter = id === "counter";
   const launch = id === "launch";
-  const swipe = id === "dash" || launch;
+  const ultimate = id === "ult";
   const line = id === "rim" ? fire : "#7662ff";
-  const rail = 244 + Math.sin((time * 2 * Math.PI) / 2.5) * 100;
   return (
     <svg viewBox="0 0 1920 1080" className="absolute inset-0 size-full" aria-hidden="true">
       <rect width="1920" height="1080" fill="#090922" />
@@ -132,8 +132,8 @@ function Arena({ t, id = "spot", elapsed = t }: { t: number; id?: string; elapse
             tilt={out * 65}
           />
           <Top
-            x={counter ? 1295 : 1295 - meet * (bank ? rail : 95)}
-            y={counter ? 609 : 609 + meet * (bank ? -91 : 112)}
+            x={counter ? 1295 : 1295 - meet * (ultimate ? 310 : 95)}
+            y={counter ? 609 : 609 + meet * (ultimate ? -91 : 112)}
             angle={t * 720}
             color={ice}
             scale={0.78}
@@ -150,7 +150,21 @@ function Arena({ t, id = "spot", elapsed = t }: { t: number; id?: string; elapse
             />
           )}
           <Flash x={1410} y={520} time={impact} />
-          {(swipe || bank) && <Gesture time={time} kind={swipe ? "swipe" : "aim"} />}
+          {ghost && (
+            <circle
+              cx="1410"
+              cy="520"
+              r={time < 1.25 ? 186 : 186 + (time - 1.25) * 220}
+              fill="#b969ff30"
+              stroke="#d4a2ff"
+              strokeDasharray="26 14"
+              strokeWidth="14"
+            />
+          )}
+          {ultimate && <path d="M885 850L1370 516L1100 760L1320 595Z" fill="#fff299" />}
+          {(launch || ghost || id === "basic") && (
+            <Gesture time={time} kind={launch ? "swipe" : "aim"} />
+          )}
           {id === "win" &&
             [ice, fire].map((color, i) => (
               <g key={color}>
@@ -190,5 +204,5 @@ function Lesson() {
 export const spot: PreviewSpot = { Scene: Preview, duration: 10, poster: 1.36 };
 export const scene: TutorialScene = {
   Scene: Lesson,
-  sounds: (cues) => moveSounds(cues, ["launch", "dash", "bank", "counter", "rim"]),
+  sounds: (cues) => moveSounds(cues, ["launch", "basic", "counter", "ult", "ghost", "rim"]),
 };

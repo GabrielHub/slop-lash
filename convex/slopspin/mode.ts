@@ -6,9 +6,11 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   LAUNCH_SECONDS,
+  BUILD_SECONDS,
   BATTLE_MS,
   RESULT_SECONDS,
 } from "../../src/games/slopspin/constants";
+import { DEFAULT_LOADOUT } from "../../src/games/slopspin/abilities";
 import {
   advanceBattle,
   outcome,
@@ -23,6 +25,14 @@ export function roundRow(ctx: QueryCtx, gameId: Id<"games">) {
     .query("slopSpinRounds")
     .withIndex("by_gameId", (q) => q.eq("gameId", gameId))
     .unique();
+}
+
+export function startRound(row: Doc<"slopSpinRounds">, round: number) {
+  return startBattle(
+    row.launches,
+    round,
+    row.loadouts.map((kit) => kit ?? DEFAULT_LOADOUT),
+  );
 }
 
 export function inputRow(ctx: QueryCtx, gameId: Id<"games">) {
@@ -87,19 +97,26 @@ export const slopspinMode: GameMode = {
 
   async start(ctx, game, players) {
     const seats = players.map((player) => player._id);
-    await ctx.db.insert("slopSpinRounds", { gameId: game._id, seats, ...reset(seats.length) });
+    await ctx.db.insert("slopSpinRounds", {
+      gameId: game._id,
+      seats,
+      loadouts: seats.map(() => null),
+      ...reset(seats.length),
+    });
     await ctx.db.insert("slopSpinInputs", { gameId: game._id, events: [] });
-    return { phase: "LAUNCH", seconds: LAUNCH_SECONDS };
+    return { phase: "BUILD", seconds: BUILD_SECONDS };
   },
 
   async isComplete(ctx, game, connected) {
-    if (game.phase !== "LAUNCH" || connected.length < MIN_PLAYERS) return false;
+    if (!["BUILD", "LAUNCH"].includes(game.phase) || connected.length < MIN_PLAYERS) return false;
     const round = await roundRow(ctx, game._id);
-    return !!round && connected.every((player) => round.launches[round.seats.indexOf(player._id)]);
+    if (!round) return false;
+    const locked = game.phase === "BUILD" ? round.loadouts : round.launches;
+    return connected.every((player) => locked[round.seats.indexOf(player._id)]);
   },
 
   async onPlayerRemoved(ctx, game, player) {
-    if (game.status !== "PLAYING" || game.phase === "RESULT") return;
+    if (game.status !== "PLAYING" || game.phase === "RESULT" || game.phase === "BUILD") return;
     const { round, inputs } = await current(ctx, game);
     const seat = round.seats.indexOf(player._id);
     if (seat < 0) return;
@@ -109,10 +126,10 @@ export const slopspinMode: GameMode = {
       });
     } else {
       // Retire at the kick, preserving every collision that already happened.
-      await appendInput(ctx, game, startBattle(round.launches, game.round), inputs, {
+      await appendInput(ctx, game, startRound(round, game.round), inputs, {
         seat,
         at: eventTime(game),
-        dash: null,
+        move: null,
       });
     }
   },
@@ -120,10 +137,13 @@ export const slopspinMode: GameMode = {
   async onEnter(ctx, game) {
     if (game.phase !== "BATTLE") return;
     const round = await roundRow(ctx, game._id);
-    if (round) await predictKnockout(ctx, game, startBattle(round.launches, game.round), []);
+    if (round) await predictKnockout(ctx, game, startRound(round, game.round), []);
   },
 
   async next(ctx, game, reason) {
+    // Unlocked seats use the starter kit for the match. Leaving the row
+    // untouched also keeps private choices out of the public build screen.
+    if (game.phase === "BUILD") return { phase: "LAUNCH", seconds: LAUNCH_SECONDS };
     const { round, inputs } = await current(ctx, game);
     if (game.phase === "RESULT") {
       if (game.round >= game.totalRounds) return "FINISH";
@@ -140,7 +160,7 @@ export const slopspinMode: GameMode = {
       });
       return { phase: "RESULT", seconds: RESULT_SECONDS };
     }
-    const battle = startBattle(round.launches, game.round);
+    const battle = startRound(round, game.round);
     if (game.phase === "LAUNCH" && !battle.over) {
       return { phase: "BATTLE", seconds: BATTLE_MS / 1000 };
     }
