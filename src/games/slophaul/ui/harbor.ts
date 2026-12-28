@@ -1,5 +1,7 @@
 import {
-  CircleGeometry,
+  MeshPhysicalMaterial,
+  InstancedMesh,
+  PointLight,
   CylinderGeometry,
   DirectionalLight,
   Group,
@@ -14,14 +16,15 @@ import {
   PlaneGeometry,
   RingGeometry,
   Scene,
-  ShaderMaterial,
   Vector3,
   WebGLRenderer,
   type Object3D,
   type Material,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { assetUrl } from "@/lib/asset-url";
+import { tide } from "./tide";
+import { beacon, contactShadow, lamps, planks, wake } from "./finish";
+import { harborModel } from "@/games/core/arcade-stage";
 import { CLEARANCE, HOIST, course, type Point, type Rig } from "../rig";
 
 import { SETTLE_MS } from "../constants";
@@ -29,45 +32,11 @@ const xOf = (x: number) => (x - 500) / 100;
 const zOf = (y: number) => (y - 280) / 80;
 const tau = 2 * Math.PI;
 
-function water() {
-  const sea = new Mesh(
-    new PlaneGeometry(28, 27),
-    new ShaderMaterial({
-      uniforms: { time: { value: 0 } },
-      vertexShader: `
-      varying vec2 sea;
-      void main(){
-        sea = position.xy;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
-      }
-    `,
-      fragmentShader: `
-      varying vec2 sea;
-      uniform float time;
-      void main(){
-        vec2 p=sea;
-        float rim = max(abs(p.x)-5.23,abs(p.y)-3.7);
-        float tide = sin(p.x*4.+sin(p.y*5.)+time*1.5);
-        float ripples = sin(p.y*24.+2.*tide+time*1.8) + cos(4.*p.x-3.*p.y+time*2.);
-        vec3 col = mix(vec3(.02,.31,.54),vec3(.07,.78,.81),.44+.13*ripples+.08*tide);
-        col *= mix(.61,1.,smoothstep(.0,.35,rim));
-        col += vec3(.32,.22,.16)*smoothstep(1.7,1.93,ripples);
-        col += vec3(.46,.32,.24)*(1.-smoothstep(.02,.065,abs(rim-.145-tide*.036)));
-        col=mix(col,vec3(.59,.85,.93),.32*smoothstep(4.,11.,p.y));
-        gl_FragColor=vec4(col,1.);
-      }
-    `,
-    }),
-  );
-  sea.rotation.x = -Math.PI / 2;
-  sea.position.y = -0.45;
-  return sea;
-}
-
 function clearMeshes(scene: Object3D) {
   const materials = new Set<Material>();
   scene.traverse((obj) => {
     if (obj instanceof Mesh) {
+      if (obj instanceof InstancedMesh) obj.dispose();
       obj.geometry.dispose();
       for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material])
         materials.add(mat);
@@ -88,7 +57,25 @@ function winchLine(anchor: Point, color: string, mine: boolean) {
   // section is perpendicular to the local tangent, including the ferrule.
   const mesh = new CylinderGeometry(1, 1, 1, 8, 16, true);
   const { position, normal: normals } = mesh.attributes;
-  const paint = new MeshStandardMaterial({ color, roughness: 0.52 });
+  const paint = new MeshStandardMaterial({ color, roughness: 0.44 });
+  const twist = { value: 0 },
+    length = { value: 0 };
+  paint.onBeforeCompile = (shader) => {
+    shader.uniforms.twist = twist;
+    shader.uniforms.span = length;
+    shader.vertexShader =
+      "varying vec2 rope;\n" +
+      shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n rope=uv;");
+    shader.fragmentShader =
+      "varying vec2 rope;uniform float twist; uniform float span;\n" +
+      shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        float stripe=fract(rope.y*span*2.45+rope.x+twist);
+        diffuseColor.rgb*=mix(.54,1.,smoothstep(.03,.20,stripe));
+        diffuseColor.rgb+=vec3(.117)*(1.-smoothstep(.02,.13,abs(stripe-.26)));`,
+      );
+  };
   const cable = new Mesh(mesh, paint);
   cable.frustumCulled = false;
   cable.castShadow = true;
@@ -97,6 +84,8 @@ function winchLine(anchor: Point, color: string, mine: boolean) {
     new MeshStandardMaterial({ color: 0x1a3045 }),
   );
   line.add(cable, marker);
+  const previous = new Vector3();
+  let lastPaint = 0;
   let slack = 0.55,
     last = 0;
   return {
@@ -108,9 +97,15 @@ function winchLine(anchor: Point, color: string, mine: boolean) {
       end.copy(cargo);
       end.y += 0.127;
       across.subVectors(end, start).cross(axis).normalize();
-      const sag = slack * Math.min(1, start.distanceTo(end) / 4, (start.y + end.y) * 0.34);
+      length.value = start.distanceTo(end);
+      twist.value = (twist.value - power * dt * 2.7) % 1;
+      const sag = slack * Math.min(1, length.value / 4, (start.y + end.y) * 0.34);
       const radius = mine || power ? 0.065 : 0.049;
-      const phase = power ? (((power < 0 ? t : -t) % 1) + 1) % 1 : 0.23;
+      const phase = Math.min(0.36, 0.88 / length.value);
+      if (!power && Math.abs(slack - 0.66) < 0.004 && cargo.equals(previous) && lastPaint === power)
+        return;
+      previous.copy(cargo);
+      lastPaint = power;
       for (let j = 0; j <= 16; j++) {
         const s = j / 16;
         const dip = 4 * s * (1 - s);
@@ -154,9 +149,7 @@ export async function harbor(
   const compact = seat !== undefined;
   const gl = canvas.getContext("webgl2", { antialias: true, alpha: false });
   if (!gl) return;
-  const { scene: assets } = await new GLTFLoader().loadAsync(
-    assetUrl("/models/slophaul/harbor.glb"),
-  );
+  const { scene: assets } = await new GLTFLoader().loadAsync(harborModel);
   if (signal.aborted) {
     clearMeshes(assets);
     return;
@@ -164,6 +157,8 @@ export async function harbor(
   const renderer = new WebGLRenderer({ canvas, context: gl, antialias: true });
   renderer.shadowMap.enabled = !compact;
   const scene = new Scene();
+  const evening = round === 2,
+    night = round === 3;
   const width = compact ? 11.72 : 13.6;
   const height = compact ? 6.84 : 7.65;
   renderer.shadowMap.type = PCFShadowMap;
@@ -173,13 +168,16 @@ export async function harbor(
   if (compact) camera.position.set(0, 16, 12);
   else {
     camera.position.set(0, 10.6, 13.4);
-    scene.fog = new Fog(0xb9e9f7, 19, 28);
+    scene.fog = new Fog(night ? 0x313763 : evening ? 0xffac97 : 0xb9e9f7, 18, night ? 24 : 29);
   }
   if (compact) camera.zoom = 0.89;
   camera.lookAt(0, compact ? 0.78 : 0.22, 0);
   camera.updateProjectionMatrix();
-  const light = new DirectionalLight(0xffedcc, 2.14);
-  light.position.set(-4, 8, -3);
+  const light = new DirectionalLight(
+    night ? 0xa0b5ff : evening ? 0xffbe83 : 0xffedcc,
+    night ? 1.52 : 2.14,
+  );
+  light.position.set(evening ? 5 : -4, evening ? 6 : 8, -3);
   light.castShadow = !compact;
   Object.assign(light.shadow.camera, {
     left: -7,
@@ -192,12 +190,37 @@ export async function harbor(
   light.shadow.mapSize.set(1536, 1536);
   light.shadow.normalBias = 0.015;
   light.shadow.bias = -0.00025;
-  const fill = new DirectionalLight(0xfff3dc, 1.17);
+  const fill = new DirectionalLight(night ? 0xdcd1ff : 0xfff3dc, night ? 1.42 : 1.17);
   fill.position.set(3, 3, 6);
-  scene.add(fill, light, new HemisphereLight(0xcdefff, 0xffbb8c, 1.38));
-  const sea = water();
-  scene.add(sea);
-  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.74 });
+  scene.add(
+    fill,
+    light,
+    new HemisphereLight(
+      night ? 0x9fcdff : 0xcdefff,
+      evening ? 0xf59e73 : night ? 0xe49bff : 0xffbb8c,
+      1.38,
+    ),
+  );
+  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.64 });
+  const hardware = new MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.36,
+    metalness: 0.31,
+  });
+  const finish = compact
+    ? material
+    : new MeshPhysicalMaterial({
+        vertexColors: true,
+        roughness: 0.38,
+        clearcoat: 0.53,
+        clearcoatRoughness: 0.22,
+      });
+  function shade(x: number, z: number, size: number, alpha: number) {
+    const contact = contactShadow(size, alpha);
+    contact.position.set(x, 0.015, z);
+    scene.add(contact);
+    return contact;
+  }
   function model(name: string, x = 0, y = 0, z = 0) {
     const node = assets.getObjectByName("Prop_" + name) as Mesh;
     const mesh = new Mesh(node.geometry, material);
@@ -207,24 +230,47 @@ export async function harbor(
     scene.add(mesh);
     return mesh;
   }
-  model("Dock");
-  if (!compact) model("Quay", 0, -0.42, -7.6).castShadow = false;
+  const dock = model("Dock");
+  if (!compact) dock.material = planks(night);
+  else dock.material = material.clone();
+  if (night) dock.material.color.set(0x807eb5);
+  else if (evening) dock.material.color.set(0xf5cbb6);
   const tug = model("Launch", 6, -0.39, 0.45);
   tug.rotation.y = -0.28;
-  model("Freight", -6.14, -0.27, 0.65);
+  const freight = model("Freight", -6.14, -0.27, 0.65);
   const buoys = [
     model("Float", 6.3, -0.37, -2.28),
     model("Float", -5.88, -0.37, -3.15),
     model("Float", 5.96, -0.37, 2.88),
   ];
-  const { target, radius, bumpers } = course(round);
-  for (const b of bumpers) {
-    model("Bumper", xOf(b.x), 0, zOf(b.y)).scale.set(b.r / 100, 1, b.r / 80);
+  const props = [tug, freight, ...buoys];
+  if (!compact) {
+    model("Fenders").material = hardware;
+    const quay = model("Quay", 0, -0.42, -7.46);
+    quay.castShadow = false;
+    props.push(quay);
   }
+  const water = tide(compact, round, props);
+  scene.add(water.sea);
+  const { target, radius, bumpers } = course(round);
+  const hazards = bumpers.map((b) => {
+    const x = xOf(b.x),
+      z = zOf(b.y);
+    const pad = model("Bumper", x, 0, z);
+    pad.material = finish;
+    pad.scale.set(b.r / 100, 1, b.r / 80);
+    if (!compact) shade(x, z, b.r * 0.033, 0.6).scale.y = 1.2;
+    return pad;
+  });
   const goal = new Group();
-  goal.position.set(xOf(target.x), 0.02, zOf(target.y));
+  goal.position.set(xOf(target.x), 0.041, zOf(target.y));
   goal.scale.set(radius / 100, 1, radius / 80);
   scene.add(goal);
+  const flare = compact ? null : beacon();
+  if (flare) goal.add(flare);
+  const pad = model("Pad", goal.position.x, 0, goal.position.z);
+  pad.material = hardware;
+  pad.scale.copy(goal.scale);
   function disc(inner: number, outer: number, height: number, color: string) {
     const mark = new Mesh(new RingGeometry(inner, outer, 64), new MeshBasicMaterial({ color }));
     mark.rotation.x = -Math.PI / 2;
@@ -233,7 +279,7 @@ export async function harbor(
     return mark;
   }
   disc(0.0, 1.04, 0, "#055547");
-  disc(0.0, 0.83, 0.002, "#0d9976");
+  const landing = disc(0.0, 0.83, 0.002, "#0d9976");
   disc(0.86, 0.965, 0.003, "#84ff84");
   const sonar = disc(0.98, 1.02, 0.005, "#e1ff70");
   const progress = disc(1.02, 1.175, 0.008, "#fff9bd");
@@ -252,8 +298,9 @@ export async function harbor(
   const lines = anchors.map((a, i) => {
     const x = xOf(a.x),
       z = zOf(a.y);
-    model("Tower", x, 0, z);
-    model("Winch", x, 1.035, z);
+    model("Tower", x, 0, z).material = hardware;
+    model("Winch", x, 1.035, z).material = hardware;
+    if (!compact) shade(x, z, 1.64, 0.6);
     const hub = new Mesh(
       new CylinderGeometry(0.322, 0.322, 0.045, 24),
       new MeshStandardMaterial({ color: colors[i] }),
@@ -264,21 +311,40 @@ export async function harbor(
     scene.add(cable.line);
     return { cable, hub };
   });
+  const lampsAtDock =
+    compact || round === 1
+      ? null
+      : lamps(
+          lines.map((line) => line.hub),
+          colors,
+          night,
+        );
+  if (lampsAtDock) scene.add(lampsAtDock.lights);
   const carrier = model("Carrier");
+  carrier.material = hardware;
   const cargo = model(["Duck", "Cake", "Ufo"][round - 1]);
-  // Keep the face visible from the elevated TV camera. Pivot the toy
-  // around its center so the base stays on the sling when it rocks.
+  const accessory = model(["Helmet", "Tiers", "Pilot"][round - 1]);
+  cargo.material = accessory.material = finish;
   const pivot = new Group();
-  const tilt = round === 1 ? -0.43 : round === 3 ? -0.28 : -0.06;
-  cargo.position.y = -0.38;
-  pivot.add(cargo);
-  scene.add(pivot);
-  const shadow = new Mesh(
-    new CircleGeometry(0.485, 32),
-    new MeshBasicMaterial({ color: 0x1b1633, transparent: true, opacity: 0.28 }),
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  scene.add(shadow);
+  const hinge = new Group();
+  const join = round === 1 ? 0.71 : evening ? 0.29 : 0.395;
+  accessory.position.y = -join;
+  hinge.position.y = join;
+  hinge.add(accessory);
+  pivot.add(cargo, hinge);
+  carrier.add(pivot);
+  pivot.position.y = 0.2;
+  pivot.scale.setScalar(1.13);
+  const shadow = shade(0, 0, 1.35, 0.51);
+  const burst = compact ? null : wake();
+  if (burst) scene.add(burst.group);
+  const lantern = compact ? null : new PointLight(night ? 0x40fff1 : 0xffbc4e, 1.1, 3.6);
+  if (lantern) scene.add(lantern);
+  let last = -1,
+    lean = 0,
+    rock = 0,
+    fall = 0,
+    thump = -1;
   const resize = new ResizeObserver(() => {
     const w = Math.min(
       compact ? 845 : 2048,
@@ -291,6 +357,7 @@ export async function harbor(
     "abort",
     () => {
       resize.disconnect();
+      water.dispose();
       clearMeshes(scene);
       clearMeshes(assets);
       light.shadow.dispose();
@@ -301,7 +368,10 @@ export async function harbor(
   const projected = new Vector3();
   let labels: SVGElement[] = [];
   return (rig: Rig, t: number) => {
-    sea.material.uniforms.time.value = t;
+    const dt = last < 0 ? 0 : Math.min(0.08, Math.max(0, t - last));
+    last = t;
+    tug.position.z = 0.27 + Math.sin(t * 0.67) * 0.71;
+    tug.position.x = 6.03 - 0.22 * tug.position.z;
     tug.position.y = -0.39 + 0.036 * Math.sin(t * 2.3);
     tug.rotation.z = Math.sin(t * 1.3) * 0.073;
     for (const [i, float] of buoys.entries()) {
@@ -310,28 +380,68 @@ export async function harbor(
     }
     const pulse = 1 + 0.028 * Math.sin(t * 5.9);
     sonar.scale.setScalar(pulse);
+    if (flare) {
+      const reach = Math.hypot(xOf(rig.x) - goal.position.x, zOf(rig.y) - goal.position.z);
+      const h = rig.settled
+        ? 0.45 + (1.25 * rig.settled) / SETTLE_MS
+        : reach < 1.3
+          ? 0.44
+          : 0.135 + 0.05 * Math.sin(t * 3);
+      flare.scale.y = h;
+      flare.position.y = h * 0.5;
+    }
     const bump = Math.max(0, 1 - (rig.at - rig.lastBump) / 300);
     const high = rig.height / HOIST;
     progress.geometry.setDrawRange(0, Math.floor((64 * rig.settled) / SETTLE_MS) * 6);
-    const lift = 0.027 + rig.height / 100 + Math.sin(bump * Math.PI) * 0.16;
+    const lift = 0.056 + rig.height / 100 + Math.sin(bump * Math.PI) * 0.137;
     carrier.position.set(xOf(rig.x), lift, zOf(rig.y));
-    shadow.position.set(carrier.position.x, 0.034, carrier.position.z);
-    shadow.scale.setScalar(1 + high * 0.32);
-    shadow.material.opacity = 0.36 - high * 0.19;
-    groundMark.position.set(carrier.position.x, 0.046, carrier.position.z);
+    if (fall > 0 && !rig.height) thump = t;
+    fall = rig.height;
+    const impact = t - thump;
+    const spring = t ? Math.sin(impact * 26) * Math.exp(-6 * impact) : 0;
+    shadow.position.set(carrier.position.x, 0.052, carrier.position.z);
+    shadow.scale.setScalar(1 + high * 0.53);
+    shadow.material.uniforms.strength.value = 0.67 - high * 0.45;
+    groundMark.position.set(carrier.position.x, 0.064, carrier.position.z);
     groundMark.visible = rig.height > 6;
     groundMark.material.color.set(rig.height >= CLEARANCE ? 0x42faff : 0x263b59);
-    for (const b of bumpers)
-      if ((rig.x - b.x) ** 2 + (rig.y - b.y) ** 2 < b.r * b.r) groundMark.position.y = 0.485;
-    pivot.position.copy(carrier.position);
-    pivot.position.y += 0.572;
-    pivot.rotation.x = tilt - rig.vy * 0.00075 + rig.rise * 0.00031;
-    pivot.rotation.z = -rig.vx * 0.00103 + 0.16 * Math.sin(bump * tau);
-    pivot.rotation.y = Math.sin(t * 0.9) * 0.185;
+    for (let i = 0; i < bumpers.length; i++) {
+      const obstacle = bumpers[i];
+      const distance = (rig.x - obstacle.x) ** 2 + (rig.y - obstacle.y) ** 2;
+      if (distance < obstacle.r ** 2) groundMark.position.y = 0.485;
+      hazards[i].scale.y =
+        distance < (obstacle.r + 102) ** 2 ? 1 - 0.28 * Math.sin(bump * Math.PI) : 1;
+    }
+    // Slow parts keep swinging after the carrier brakes. The tiers have a
+    // bottom hinge, the saucer spins independently beneath its passenger.
+    const response = t ? 1 - Math.exp(-dt * 8) : 1;
+    lean += (-rig.vx * 0.00091 - lean) * response;
+    rock += (-rig.vy * 0.00058 - rock) * response;
+    const twitch = t ? 0.17 * Math.sin(bump * tau) : 0;
+    pivot.rotation.set(
+      (night ? -0.22 : evening ? -0.04 : -0.29) + rock,
+      Math.sin(t * 0.91) * 0.117,
+      lean + twitch,
+    );
+    pivot.scale.y = 1.13 - spring * 0.17;
+    hinge.rotation.z = lean * 0.45 + twitch + spring * 0.26;
+    hinge.rotation.x = 0.7 * rock + spring * 0.14;
+    hinge.position.y =
+      join + (evening ? 0 : Math.max(0, -spring) * 0.23 + 0.109 * Math.sin(bump * Math.PI));
+    if (night) cargo.rotation.y = t * 1.73;
+    if (lantern) {
+      lantern.position.copy(carrier.position);
+      lantern.position.y += 0.62;
+      lantern.intensity = (night ? 2.33 : 0.51) + bump * 2.3 + rig.settled / SETTLE_MS;
+      lantern.color.set(rig.settled ? 0x7cff7a : bump ? 0xff6633 : night ? 0x40fff1 : 0xffbc4e);
+    }
+    landing.material.color.set(rig.settled ? 0x42ed81 : 0x0d9976);
+    burst?.update(rig, carrier.position, t);
     if (!compact && t) {
       // Move with the sling without turning the crew's control axes.
-      camera.position.x += (carrier.position.x * 0.125 - camera.position.x) * 0.07;
-      camera.position.y += (10.6 - high * 0.44 - camera.position.y) * 0.06;
+      camera.position.x +=
+        (carrier.position.x * 0.125 - camera.position.x) * (1 - Math.exp(-4.35 * dt));
+      camera.position.y += (10.6 - high * 0.44 - camera.position.y) * (1 - Math.exp(-3.73 * dt));
       camera.lookAt(camera.position.x * 0.16, 0.22 + high * 0.09, 0.03);
     }
     camera.updateMatrixWorld();
@@ -346,6 +456,8 @@ export async function harbor(
         `translate(${500 + projected.x * width * 50} ${280 - projected.y * height * 50}) scale(${scale})`,
       );
     });
+    lampsAtDock?.update(rig.power, tug, t);
+    water.update(renderer, camera, tug, t);
     renderer.render(scene, camera);
   };
 }

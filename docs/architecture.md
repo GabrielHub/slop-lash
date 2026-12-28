@@ -307,12 +307,18 @@ projected, the server schedules a check,
 replays the latest inputs and advances through the engine only if the load
 has settled. The phase deadline resolves any remaining load.
 
-SlopServe's stage and both surfaces of SlopSpin and SlopHaul import their
-Three.js renderers on demand. Each has a 2D fallback when WebGL2 is
-unavailable. The Blender scripts export the models under `public/models/`.
+SlopServe, SlopSpin and SlopHaul warm up their stage renderer, model and
+sound effects while players join the live lobby. SlopHaul phones also
+preload the harbor so the crew can start pulling immediately. SlopSpin
+controllers load the arena on demand. All three games have a 2D
+fallback when WebGL2 is unavailable.
+
+The Blender scripts export the models under `public/models/`.
 From the repository root, run `blender -b --factory-startup -P` with
 `scripts/slopserve/players.py`, `scripts/slopspin/arena.py` or
 `scripts/slophaul/harbor.py` to rebuild one game's assets.
+Run `node scripts/slopfight/sfx/render.mjs --arcade` to regenerate the
+three games' sound effects and manifest under `public/sfx/arcade/`.
 
 SlopLash voting reactions and QuizSlop reveal reactions each have two small live
 queries. The stage's effects read everyone's reactions as anonymous emoji events

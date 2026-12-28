@@ -13,10 +13,11 @@ import {
   type Vector4,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { assetUrl } from "@/lib/asset-url";
+import { arenaModel } from "@/games/core/arcade-stage";
 import { OPEN_RIM_MS, ULT_DELAY_MS } from "../constants";
 import { COLORS, EXTENT } from "./draw";
 import { Effects } from "./scene-effects";
+import { floodlights } from "./scene-lighting";
 import { arenaLook } from "./scene-look";
 
 import type { Battle, Vector } from "../battle";
@@ -39,12 +40,28 @@ function numberCap(seat: number) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = COLORS[seat];
+  const enamel = ctx.createLinearGradient(10, 0, 95, 128);
+  enamel.addColorStop(0, "#ffffff");
+  enamel.addColorStop(0.21, COLORS[seat]);
+  enamel.addColorStop(1, COLORS[seat]);
+  ctx.fillStyle = enamel;
   ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = "#14235077";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(64, 64, 63, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = "#ffffffb3";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(64, 64, 59, 3.1, 5.24);
+  ctx.stroke();
   ctx.fillStyle = "#08132b";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = "italic 1000 112px system-ui";
+  ctx.shadowColor = "#ffffffa3";
+  ctx.shadowOffsetY = 3;
   ctx.fillText(String(seat + 1), 61, 61);
   const map = new CanvasTexture(canvas);
   map.anisotropy = 4;
@@ -173,7 +190,10 @@ export function createArena(canvas: HTMLCanvasElement, phone: boolean, victor?: 
   observer.observe(canvas);
 
   // Keep play available immediately, even on a slow or failed asset fetch.
-  const look = arenaLook(phone);
+  const look = arenaLook(phone, victor !== undefined);
+  const assembly = new Group();
+  scene.add(assembly);
+  if (!phone) scene.add(floodlights(look.uniforms));
   const temporary = new Mesh(new CircleGeometry(1140, 72).rotateX(-Math.PI / 2), look.basin);
   const effects = new Effects();
   scene.add(temporary, look.matte, effects.mesh);
@@ -182,14 +202,22 @@ export function createArena(canvas: HTMLCanvasElement, phone: boolean, victor?: 
     const hub = numberCap(i);
     const bearing = new CylinderGeometry(119, 39, 112, 16).translate(0, 78, 0);
     const rotor: Mesh = new Mesh(bearing, new MeshBasicMaterial({ color }));
+    rotor.layers.enable(1);
     rig.add(rotor, hub);
-    scene.add(rig);
+    assembly.add(rig);
     return { rig, rotor, hub };
   });
+  function flipRotors() {
+    assembly.scale.y *= -1;
+    for (const { rig } of rigs) {
+      const p = rig.position;
+      p.y += assembly.scale.y * (p.x * p.x + p.z * p.z) * 0.00016;
+    }
+  }
 
   let disposed = false;
   new GLTFLoader().load(
-    assetUrl("/models/slopspin/arena.glb"),
+    arenaModel,
     (gltf) => {
       gltf.scene.traverse((part) => {
         if (!(part instanceof Mesh)) return;
@@ -232,6 +260,17 @@ export function createArena(canvas: HTMLCanvasElement, phone: boolean, victor?: 
       look.uniforms.time.value = t;
       look.rim.color.set(state.at >= OPEN_RIM_MS ? "#ff4157" : "#52eaff");
       look.uniforms.rim.value.copy(look.rim.color);
+      const strike =
+        !staging &&
+        !reduced &&
+        state.impacts.findLast(
+          (hit) =>
+            elapsed - hit.at < 180 &&
+            (hit.kind === "hit" || hit.kind === "counter" || hit.kind === "out"),
+        );
+      const lamp = look.uniforms.strike.value;
+      if (strike) lamp.set(strike.x, strike.y, (1 - (elapsed - strike.at) / 180) ** 2, 0);
+      else lamp.z = 0;
       rigs.forEach(({ rig, rotor, hub }, i) => {
         const top = state.tops[i];
         const out =
@@ -251,14 +290,25 @@ export function createArena(canvas: HTMLCanvasElement, phone: boolean, victor?: 
         const tumble = out ? (elapsed - out.at) / 620 : 0;
         // A struck top lifts off the bowl, rocks on its spindle and lands
         // with a smaller rebound. Never offset the phone's tap surface.
-        const age = (elapsed - top.struckAt) / 260;
+        const age = (elapsed - top.struckAt - 32) / 260;
         const recoil =
           phone || reduced || out || age < 0 || age >= 1.5
             ? 0
             : age < 1
               ? 4 * age * (1 - age)
               : 2.8 * (age - 1) * (1.5 - age);
-        const h = (top.x ** 2 + top.y ** 2) * 0.00008 + recoil * 108;
+        // Compress the spring during the last part of the wind-up, then
+        // pop the collar at release without changing the authoritative XY.
+        const release = elapsed - top.ultAt - ULT_DELAY_MS;
+        const spring =
+          reduced || phone || !top.ultAt || out
+            ? 0
+            : release < 0
+              ? -ease(1 + release / 270)
+              : release < 300
+                ? Math.sin((Math.PI * release) / 300)
+                : 0;
+        const h = (top.x ** 2 + top.y ** 2) * 0.00008 + recoil * 108 + Math.max(0, spring) * 66;
         contact.set(top.x, top.y, 1 - tumble - recoil * 0.33, hot);
         rig.position.set(
           top.x + tumble * top.vx * 5,
@@ -266,7 +316,14 @@ export function createArena(canvas: HTMLCanvasElement, phone: boolean, victor?: 
           top.y + tumble * top.vy * 5,
         );
         rig.scale.setScalar(1 - ease((tumble - 0.45) / 0.55));
-        const angle = i * 0.8 + t * (staging ? (staging[i] ? 0.007 : 0.001) : 0.0105 + i * 0.0009);
+        rig.scale.y *= 1 + spring * 0.16;
+        // Briefly arrest the struck rotor only. The clock, aim, HUD and
+        // world positions continue, then the spin winds back up.
+        const impactAge = Math.max(0, t - top.struckAt);
+        const pause =
+          reduced || phone ? 0 : Math.min(51, impactAge) * (1 - ease((impactAge - 51) / 190));
+        const angle =
+          i * 0.8 + (t - pause) * (staging ? (staging[i] ? 0.007 : 0.001) : 0.0105 + i * 0.0009);
         rotor.rotation.y = angle;
         hub.rotation.z = Math.sin(angle * 0.19) * 0.02;
         const lean = reduced
@@ -284,6 +341,20 @@ export function createArena(canvas: HTMLCanvasElement, phone: boolean, victor?: 
         look.uniforms.closeup.value = direct(camera, state, t, look.contacts, follow, !!staging);
       }
       effects.draw(state, elapsed, staging, seat, aim, reduced);
+      if (look.mirror) {
+        // The slope is shallow, so use a local horizontal mirror under
+        // each tip. Render just the rotors into a small TV-only target.
+        flipRotors();
+        camera.layers.set(1);
+        renderer.setRenderTarget(look.mirror);
+        renderer.setClearColor(0, 0);
+        renderer.render(scene, camera);
+        renderer.setRenderTarget(null);
+        renderer.setClearColor("#0a1031", 1);
+        camera.layers.set(0);
+        flipRotors();
+        renderer.getDrawingBufferSize(look.uniforms.size.value);
+      }
       renderer.render(scene, camera);
     },
     dispose() {
@@ -297,6 +368,8 @@ export function createArena(canvas: HTMLCanvasElement, phone: boolean, victor?: 
       });
       for (const { hub } of rigs) hub.material.map?.dispose();
       look.track.dispose();
+      look.studio.dispose();
+      look.mirror?.dispose();
       renderer.resetState();
       renderer.dispose();
     },

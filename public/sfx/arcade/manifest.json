@@ -1,0 +1,154 @@
+{
+  "sampleRate": 44100,
+  "kbps": 96,
+  "loopPre": 4096,
+  "loopPost": 4096,
+  "sounds": [
+    {
+      "name": "strike",
+      "group": "serve",
+      "file": "strike.mp3",
+      "seconds": 0.5926,
+      "bytes": 7523,
+      "lufs": -19,
+      "peakDb": -4.9,
+      "loop": null
+    },
+    {
+      "name": "smash",
+      "group": "serve",
+      "file": "smash.mp3",
+      "seconds": 0.6706,
+      "bytes": 8464,
+      "lufs": -15.5,
+      "peakDb": -1.5,
+      "loop": null
+    },
+    {
+      "name": "bounce",
+      "group": "serve",
+      "file": "bounce.mp3",
+      "seconds": 0.5054,
+      "bytes": 6583,
+      "lufs": -23,
+      "peakDb": -2.3,
+      "loop": null
+    },
+    {
+      "name": "rotor",
+      "group": "spin",
+      "file": "rotor.mp3",
+      "seconds": 2.1858,
+      "bytes": 26645,
+      "lufs": -29.1,
+      "peakDb": -18.9,
+      "loop": {
+        "start": 0.09288,
+        "end": 2.09288
+      }
+    },
+    {
+      "name": "clash",
+      "group": "spin",
+      "file": "clash.mp3",
+      "seconds": 0.5918,
+      "bytes": 7523,
+      "lufs": -20,
+      "peakDb": -5.6,
+      "loop": null
+    },
+    {
+      "name": "parry",
+      "group": "spin",
+      "file": "parry.mp3",
+      "seconds": 0.5764,
+      "bytes": 7523,
+      "lufs": -17,
+      "peakDb": -2.5,
+      "loop": null
+    },
+    {
+      "name": "surge",
+      "group": "spin",
+      "file": "surge.mp3",
+      "seconds": 0.26,
+      "bytes": 3448,
+      "lufs": -22,
+      "peakDb": -5.7,
+      "loop": null
+    },
+    {
+      "name": "charge",
+      "group": "spin",
+      "file": "charge.mp3",
+      "seconds": 0.86,
+      "bytes": 10658,
+      "lufs": -19,
+      "peakDb": -8.2,
+      "loop": null
+    },
+    {
+      "name": "blast",
+      "group": "spin",
+      "file": "blast.mp3",
+      "seconds": 0.7951,
+      "bytes": 10031,
+      "lufs": -15,
+      "peakDb": -3.2,
+      "loop": null
+    },
+    {
+      "name": "ghost",
+      "group": "spin",
+      "file": "ghost.mp3",
+      "seconds": 0.68,
+      "bytes": 8777,
+      "lufs": -21,
+      "peakDb": -6.9,
+      "loop": null
+    },
+    {
+      "name": "winch",
+      "group": "haul",
+      "file": "winch.mp3",
+      "seconds": 2.1858,
+      "bytes": 26645,
+      "lufs": -26.1,
+      "peakDb": -10.2,
+      "loop": {
+        "start": 0.09288,
+        "end": 2.09288
+      }
+    },
+    {
+      "name": "slack",
+      "group": "haul",
+      "file": "slack.mp3",
+      "seconds": 0.6088,
+      "bytes": 7837,
+      "lufs": -21,
+      "peakDb": -6.7,
+      "loop": null
+    },
+    {
+      "name": "bumper",
+      "group": "haul",
+      "file": "bumper.mp3",
+      "seconds": 0.35,
+      "bytes": 4702,
+      "lufs": -18,
+      "peakDb": -2.7,
+      "loop": null
+    },
+    {
+      "name": "landing",
+      "group": "haul",
+      "file": "landing.mp3",
+      "seconds": 0.6093,
+      "bytes": 7837,
+      "lufs": -17.5,
+      "peakDb": -1.5,
+      "loop": null
+    }
+  ]
+}

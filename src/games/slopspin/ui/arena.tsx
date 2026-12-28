@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { usePhaseCountdown } from "@/room/timer";
-import { playSound } from "@/lib/sounds";
+import { spinAudio } from "@/games/core/arcade-audio";
 import { canSubscribe, useModeView, useRoom, useRoomAction, useServerClock } from "@/room/context";
 import { buzz, useReducedAfterMount, useStageFx } from "@/room/moment";
 import { abilities, slots, type Slot } from "../abilities";
@@ -14,6 +14,7 @@ import {
   canMove,
   RIM,
   type Battle,
+  type Impact,
   type Input,
   type Move,
   type Vector,
@@ -33,6 +34,36 @@ import css from "./spin.module.css";
 
 const empty: Input[] = [];
 const durations = { basic: BASIC_MS, skill: SKILL_MS, ult: ULT_READY_MS };
+
+function soundImpact({ kind, x }: Impact) {
+  const pan = x / EXTENT;
+  switch (kind) {
+    case "rush":
+    case "hook":
+      spinAudio.play("surge", { pan, gain: 0.5, semitones: kind === "hook" ? -3 : 1 });
+      break;
+    case "comet":
+    case "vortex":
+      spinAudio.play("charge", { pan });
+      break;
+    case "out":
+    case "burst":
+      spinAudio.play("blast", { pan, gain: 0.77, semitones: kind === "out" ? -4 : 4 });
+      break;
+    case "ghost":
+    case "shove":
+      spinAudio.play("ghost", { pan, gain: 0.7, semitones: kind === "ghost" ? 4 : -3 });
+      break;
+    case "counter":
+      spinAudio.play("parry", { pan });
+      break;
+    case "hit":
+      spinAudio.play("clash", { pan, gain: 0.77, jitter: 2 });
+      break;
+    case "rail":
+      break;
+  }
+}
 
 export function Bowl({
   victor,
@@ -57,6 +88,7 @@ export function Bowl({
   const fx = useStageFx();
   const reduced = useReducedAfterMount();
   const lastSound = useRef(-1);
+  const lastRelease = useRef(-1);
   const phone = seat >= 0;
 
   useEffect(() => {
@@ -90,6 +122,7 @@ export function Bowl({
 
   useEffect(() => {
     lastSound.current = -1;
+    lastRelease.current = -1;
   }, [phaseStartedAt]);
 
   useEffect(() => {
@@ -127,30 +160,50 @@ export function Bowl({
         reduced,
       );
       if (!live || staging) return;
-      const hit = state.impacts.findLast(
-        (e) =>
-          e.kind !== "rail" &&
-          e.kind !== "rush" &&
-          e.kind !== "hook" &&
-          (!phone || e.seat === seat || state.tops[seat]?.struckAt === e.at),
-      );
-      if (!hit || hit.at <= lastSound.current || elapsed - hit.at >= 220) return;
-      lastSound.current = hit.at;
-      const ult = hit.kind === "comet" || hit.kind === "vortex";
-      const big = ult || hit.kind === "counter" || hit.kind === "out";
-      if (phone) {
-        buzz(big || hit.kind === "shove" ? [24, 25, 45] : 15);
-        return;
+      // A cast can be interrupted. Wait for the simulation to reach release
+      // before playing its hit, even when the initiating packet arrived late.
+      let big = false;
+      if (!phone) {
+        for (const top of state.tops) {
+          const at = top.ultAt + ULT_DELAY_MS;
+          if (
+            !top.spin ||
+            !top.ultAt ||
+            at <= lastRelease.current ||
+            state.at < at ||
+            elapsed - at >= 160
+          )
+            continue;
+          lastRelease.current = at;
+          spinAudio.play("blast", { pan: top.x / EXTENT });
+          big = true;
+        }
       }
-      const pan = hit.x / EXTENT;
-      if (ult) playSound("all-in", { gain: 0.8, pan });
-      playSound("stamp-slam", {
-        gain: big ? 0.85 : 0.4,
-        semitones: big ? -5 : 6,
-        pan,
-        delay: ult ? ULT_DELAY_MS / 1000 : 0,
-      });
-      if (big && !reduced) fx.shake("soft");
+      // A single frame can contain a counter, a knockout and a collision.
+      // Collect the whole beat and issue only one pulse per handset.
+      const since = lastSound.current;
+      let tapped = false;
+      for (let i = state.impacts.length - 1; i >= 0; i--) {
+        const hit = state.impacts[i];
+        if (hit.at <= since || elapsed - hit.at >= 220) break;
+        if (hit.kind === "rail") continue;
+        if (
+          phone &&
+          (hit.kind === "rush" ||
+            hit.kind === "hook" ||
+            (hit.seat !== seat && state.tops[seat]?.struckAt !== hit.at))
+        )
+          continue;
+        lastSound.current = Math.max(lastSound.current, hit.at);
+        big ||=
+          hit.kind === "counter" ||
+          hit.kind === "out" ||
+          (phone && (hit.kind === "comet" || hit.kind === "vortex" || hit.kind === "shove"));
+        if (phone) tapped = true;
+        else soundImpact(hit);
+      }
+      if (tapped) buzz(big ? [24, 25, 45] : 15);
+      if (!phone && big && !reduced) fx.shake("soft");
     }
     frame = requestAnimationFrame(render);
     return () => cancelAnimationFrame(frame);

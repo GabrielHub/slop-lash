@@ -1,6 +1,8 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import { spinAudio } from "@/games/core/arcade-audio";
+import { arenaModel, useArcadeWarmup } from "@/games/core/arcade-stage";
 import { rankBy } from "@/games/core/player-rankings";
 import { GAME_META } from "@/games/meta";
 import { modeOf, useModeView, useRoom } from "@/room/context";
@@ -94,11 +96,19 @@ function Screen({ phone }: { phone: boolean }) {
   );
 }
 
+const loadArena = () => import("./scene");
+
 function StageEffects() {
   const {
     view: { room },
   } = useRoom();
   const { ready } = useModeView("SLOPSPIN");
+  useArcadeWarmup(arenaModel, loadArena, spinAudio);
+  useEffect(() => {
+    if (room.phase !== "BATTLE") return;
+    const motor = spinAudio.loop("rotor", { fadeIn: 0.12, gain: 0.65 });
+    return () => motor.stop(0.16);
+  }, [room.phase]);
   useGrowthCue(
     ready.filter(Boolean).length,
     room.phaseGeneration,

@@ -26,7 +26,7 @@ const ice = new Color("#4dfbff");
 const paints = COLORS.map((v) => new Color(v));
 // Space for four concurrent ultimates and their collision showers.
 const MAX_VERTICES = 12288;
-type Sample = Vector & { at: number };
+type Sample = Vector & { at: number; lift: number };
 
 /** A single dynamic mesh for every ribbon, warning, shield and spark. World
  * heights are relative to the bowl, so even a trail against the rail sticks. */
@@ -41,6 +41,7 @@ export class Effects {
     DynamicDrawUsage,
   );
   private readonly trails: Sample[][] = [];
+  private readonly directions = new WeakMap<Impact, number>();
   private count = 0;
   private size = 0;
   readonly mesh = new Mesh(
@@ -136,31 +137,50 @@ export class Effects {
     this.triangle(this.count - 3, this.count - 2, this.count - 1);
   }
 
-  private trail(top: Vector, i: number, now: number, hot: boolean, comet: boolean) {
+  private trail(
+    top: Battle["tops"][number],
+    i: number,
+    now: number,
+    hot: boolean,
+    comet: boolean,
+    tv: boolean,
+  ) {
     const tail = (this.trails[i] ??= []);
+    const duration = hot ? 320 : 210;
     const prev = tail.at(-1);
     if (
       prev &&
       (prev.at > now || now - prev.at > 150 || Math.hypot(top.x - prev.x, top.y - prev.y) > 295)
     )
       tail.length = 0;
-    if (prev?.at !== now) tail.push({ x: top.x, y: top.y, at: now });
-    while (tail.length && tail[0].at < now - (hot ? 300 : 170)) tail.shift();
+    if (prev?.at !== now) {
+      const t = tv ? Math.min(1, Math.max(0, (now - top.struckAt - 32) / 260)) : 0;
+      tail.push({ x: top.x, y: top.y, at: now, lift: 432 * t * (1 - t) });
+    }
+    while (tail.length && tail[0].at < now - duration) tail.shift();
     if (tail.length < 2) return;
-    for (let layer = 0; layer < 2; layer++) {
-      const color = layer ? (hot ? white : paints[i]) : comet ? fire : paints[i];
+    // A broad translucent wake between two hot cutting edges. Each sample
+    // keeps its elevation so air strikes actually lift the trails off the floor.
+    const speed = Math.min(1, Math.hypot(top.vx, top.vy) / 35);
+    const layers = tv || hot ? 3 : 1;
+    for (let layer = 0; layer < layers; layer++) {
+      const color = layer && hot ? white : comet ? fire : paints[i];
+      const side = layer === 2 ? -1 : layer;
       for (let j = 0; j < tail.length; j++) {
         const p = tail[j],
           a = tail[j - 1] ?? p,
           b = tail[j + 1] ?? p;
-        const dx = b.x - a.x,
-          dz = b.y - a.y;
-        const life = j / (tail.length - 1);
-        const w =
-          (life * (layer ? 25 : comet ? 132 : hot ? 108 : 65)) / Math.max(1, Math.hypot(dx, dz));
-        const alpha = life * (layer ? 0.97 : 0.49);
-        this.vertex(p.x - dz * w, p.y + dx * w, 19 + life * 34, color, alpha);
-        this.vertex(p.x + dz * w, p.y - dx * w, 19 + life * 34, color, alpha);
+        const norm = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+        const dx = (b.x - a.x) / norm,
+          dz = (b.y - a.y) / norm;
+        const life = 1 - (now - p.at) / duration;
+        const span = Math.sqrt(life) * (comet ? 112 : hot ? 91 : 44 + speed * 25);
+        const w = layer ? life * (hot ? 9 : 6) : span;
+        const mid = side * span;
+        const alpha = life * (layer ? 0.86 : 0.16 + 0.22 * speed);
+        const h = 18 + life * 47 + p.lift + (layer ? 14 : 0);
+        this.vertex(p.x - dz * (mid + w), p.y + dx * (mid + w), h, color, alpha);
+        this.vertex(p.x - dz * (mid - w), p.y + dx * (mid - w), h, color, alpha);
         if (j) this.connect();
       }
     }
@@ -230,7 +250,7 @@ export class Effects {
     this.arc({ x: p.x, y: p.y + 78 }, white, 1, 12, 22);
   }
 
-  private impact(hit: Impact, age: number, reduced: boolean) {
+  private impact(hit: Impact, age: number, reduced: boolean, source: Vector) {
     const { kind } = hit;
     if (kind === "comet" || kind === "vortex") return;
     const c = paints[hit.seat];
@@ -258,23 +278,41 @@ export class Effects {
     } else {
       this.arc(hit, kind === "counter" ? ice : c, fade, r, kind === "rail" ? 10 : 22);
     }
-    if (reduced || kind === "rush" || kind === "hook" || kind === "shove" || kind === "rail")
-      return;
+    if (reduced || kind === "rush" || kind === "hook" || kind === "shove") return;
     const tint = kind === "counter" ? ice : kind === "out" ? c : fire;
-    const range = kind === "hit" ? 380 : 540;
-    for (let i = 0; i < 21; i++) {
-      const d = range * (0.5 + 0.55 * ((i * 0.38) % 1));
-      const h = 105 + Math.sin(life * Math.PI) * (i % 4) * 108;
+    // Friction sends chips tangent to the point of contact. The hot
+    // cores fly fastest, arc, then fall under the lip of the stage.
+    const bank = kind === "rail";
+    const range = bank ? 258 : kind === "hit" ? 388 : 525;
+    let angle = this.directions.get(hit);
+    if (angle === undefined) {
+      angle = bank ? Math.atan2(hit.y, hit.x) : Math.atan2(source.y - hit.y, source.x - hit.x);
+      this.directions.set(hit, angle);
+    }
+    const sparks = bank ? 12 : 32;
+    if (!bank && life < 0.34) {
+      const flare = 1 - life / 0.34;
+      this.arc(hit, tint, flare * 0.27, 108, 210, 0, TAU, 103);
+      this.streak(hit, white, flare, 0, -258 * flare, 240 * flare, 19, 127, 115);
+      this.streak(hit, white, flare, Math.PI, -258 * flare, 240 * flare, 19, 127, 115);
+    }
+    for (let i = 0; i < sparks; i++) {
+      const seed = (i * 0.382 + hit.at * 0.013) % 1;
+      const direction = angle + (i % 2 ? 1 : -1) * (0.75 + seed * 1.65);
+      const d = range * (0.36 + 0.71 * seed);
+      const h = Math.max(9, 89 + life * ((i % 5) * 166 + 131) - 697 * life * life);
+      const head = 38 + (2 * life - life * life) * d;
+      const length = fade * (i % 4 ? 55 : 139);
       this.streak(
         hit,
         i % 3 ? tint : white,
-        fade,
-        i * 2.4,
-        life * d,
-        Math.sqrt(life) * d + 48,
-        15,
+        Math.sqrt(fade),
+        direction,
+        head,
+        head - length,
+        i % 4 ? 8 : 16,
         h,
-        h - 59,
+        Math.max(9, h - length * (0.47 - life)),
       );
     }
   }
@@ -311,7 +349,7 @@ export class Effects {
       const hot = boosted(top, state.at);
       const vortex = top.loadout.ult === "vortex";
       const comet = !vortex && age >= ULT_DELAY_MS && age < ULT_DELAY_MS + COMET_MS;
-      if (!staging && !reduced) this.trail(top, i, state.at, hot, comet);
+      if (!staging && !reduced) this.trail(top, i, state.at, hot, comet, mine < 0);
       if (i === mine) {
         this.arc(top, white, 1, 175, 11);
         this.streak(top, white, 1, -TAU / 4, 250, 180, 43, 11, 11);
@@ -355,7 +393,7 @@ export class Effects {
       const hit = state.impacts[i];
       const age = time - hit.at;
       if (age > GHOST_DELAY_MS + 440) break;
-      if (age >= 0) this.impact(hit, age, reduced);
+      if (age >= 0) this.impact(hit, age, reduced, state.tops[hit.seat]);
     }
     this.mesh.geometry.setDrawRange(0, this.size);
     this.mesh.visible = this.size > 0;

@@ -43,13 +43,31 @@ def stadium():
 
     deck.lathe([(1110, -220), (1162, -70), (1162, 34), (1125, 109),
                 (1088, 125), (1045, 125), (1000, 80)], segs=112, color=STEEL)
-    deck.lathe([(1176, -152), (1176, -58), (1140, -23)], segs=96, color=INK)
-    deck.lathe([(1150, -30), (1158, 5), (1158, 33), (1131, 66)], segs=96, color=CHROME)
+    # Drum brake and perforated undertray. Keep all driven lamps in one mesh.
+    deck.lathe([(1100, -230), (1174, -176), (1174, -146), (1144, -122)],
+               segs=96, color=INK)
+    deck.lathe([(1173, -171), (1180, -160), (1172, -149)], segs=96, color=CHROME)
+    deck.lathe([(1150, -35), (1170, -21), (1170, -10), (1162, -3)], segs=96, color=CHROME)
+    deck.lathe([(1162, -3), (1166, 28), (1127, 94)], segs=96, color=INK)
+    deck.lathe([(1131, 87), (1127, 106), (1111, 123)], segs=96, color=CHROME)
+    for i in range(96):
+        a = tau*i/96
+        def panel(g, r, z, depth, color, gap=.006):
+            g.quad([polar(r, a+gap, z), polar(r, a+.065-gap, z),
+                    polar(r, a+.065-gap, z+depth), polar(r, a+gap, z+depth)], color,
+                   noise=0, jit=0)
+        panel(lights, 1169, -128, 77, CYAN, .003)
+        panel(lights, 1170, -85, 13, CHROME, .003)
+        panel(deck, 1171, 1, 30, STEEL)
+        if i % 6 == 0:
+            plate(deck, [(1110,-66), (1180,-56), (1188,66), (1110,74)], i*3.75,
+                  -182, 93, INK, 8)
+        else:
+            panel(lights, 1169, 38, 8, "#ffb13c", .012)
     band(deck, 1027, 1107, 128, INK, 112)
     band(deck, 1110, 1135, 113, CHROME, 112, rise=-32)
     band(rim, 980, 1003, 82, "#ffffff", 112)
     band(rim, 1002, 1027, 82, "#ffffff", 112, rise=34)
-    band(lights, 1146, 1169, -80, CYAN, 144, rise=-18)
     band(lights, 1045, 1098, 130, CYAN, 192, gap=.003)
     band(lights, 1053, 1066, 131, "#ffffff", 192, gap=.003)
 
@@ -66,6 +84,11 @@ def stadium():
         for j in (-1, 1):
             plate(lights, [(1037, -28), (1051, -31), (1059, 27), (1044, 25)],
                   d+5.3*j, 128, 137, "#e9ffff")
+    # Recessed channels and illuminated rails for each of the sixteen clamps.
+        for y in (-17, 0, 17):
+            plate(deck, [(1106,y-4),(1149,y-8),(1152,y),(1107,y+4)], d, 173, 174, INK)
+        plate(lights, [(1018,-22), (1030,-25), (1037,20), (1029,18)], d, 172, 176, CYAN)
+
     # The track floats above receding tiers of seats.
     deck.lathe([(4300, 680), (3700, 25), (2700, -290), (1350, -680), (0, -680)],
                segs=80, color="#101736")
@@ -108,7 +131,11 @@ def rotor(i, color, dark, count, blade):
     for j in range(count):
         d = 360*j/count
         accent = mix(hexc(color), hexc(CHROME), .38)
-        plate(g, blade, d, 70, 108, CHROME, 5)
+        plate(g, blade, d, 66, 108, CHROME, 6)
+        # Split the machined cutting edge with a dark washer and paint pinstripe.
+        outside = [(x * 1.008, y * 1.008) for x, y in blade]
+        plate(g, outside, d, 81, 92, INK, 1.4)
+        plate(g, [(x*1.014, y*1.014) for x,y in blade], d, 83, 87, color)
         inset = [(78 + (x-78)*.88, y*.8) for x, y in blade]
         plate(g, inset, d, 105, 119, dark, 3)
         tip = [(80 + (x-80)*.83, y*.65) for x, y in blade]
@@ -116,10 +143,13 @@ def rotor(i, color, dark, count, blade):
         plate(g, [(48, -10), (81, -22), (98, -9), (64, 21)], d,
               123, 127, accent, 1)
         plate(g, [(64, 8), (96, -13), (84, 3)], d, 126, 129, dark)
+        for k in (0, 7):
+            plate(g, [(91+k,-17),(95+k,-18),(102+k,-6),(98+k,-5)], d, 124, 126, INK)
         g.cyl(8, 3, polar(77, radians(d), 126), segs=6, color=INK)
         g.cyl(4, 4, polar(77, radians(d), 127), segs=6, color=CHROME)
     g.lathe([(61, 102), (66, 122), (61, 130), (56, 135)], segs=12, color=INK)
-    g.lathe([(60, 126), (60, 133), (54, 139)], segs=12, color=CHROME)
+    g.lathe([(60, 126), (60, 133), (54, 139)], segs=24, color=CHROME)
+    band(g, 51, 58, 139, color, 24, gap=.045)
     g.cyl(50, 5, (0, 0, 138), color=dark, segs=24)
     g.cyl(46, 4, (0, 0, 141), color=color, segs=24)
     g.build()

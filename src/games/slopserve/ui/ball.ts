@@ -30,6 +30,67 @@ function ballMesh() {
   return ball;
 }
 
+// A tapered continuous wake follows the same arc and bounce as the ball.
+// Ring vertices share one reusable strip, including the hottest core.
+function stroke() {
+  const rings = 30;
+  const segments = 8;
+  const tube = new T.CylinderGeometry(1, 1, 1, segments, rings, true);
+  const vertices = tube.getAttribute("position");
+  const colors = new T.BufferAttribute(new Float32Array(vertices.count * 3), 3);
+  tube.setAttribute("color", colors);
+  const mesh = new T.Mesh(
+    tube,
+    new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
+  );
+  mesh.frustumCulled = false;
+  const previous = new T.Vector3();
+  const here = new T.Vector3();
+  const along = new T.Vector3();
+  const across = new T.Vector3();
+  const normal = new T.Vector3();
+  const color = new T.Color();
+  const rim = Array.from({ length: segments + 1 }, (_, i) => {
+    const a = (Math.PI * 2 * i) / segments;
+    return [Math.cos(a), Math.sin(a)];
+  });
+  function draw(
+    position: (time: number, out: T.Vector3) => number,
+    progress: number,
+    smash: boolean,
+    read: boolean,
+  ) {
+    for (let i = 0; i <= rings; i++) {
+      const t = 1 - i / rings;
+      position(Math.max(0, progress - (1 - t) * (smash ? 0.26 : 0.12)), here);
+      if (i === 0) along.set(0, 0, 1);
+      else if (here.distanceToSquared(previous) > 0.00001)
+        along.subVectors(previous, here).normalize();
+      previous.copy(here);
+      across.set(-along.z, 0, along.x).normalize();
+      normal.crossVectors(along, across);
+      color.copy(read ? mint : smash ? orange : yellow);
+      if (smash && !read) color.lerp(gold, t ** 2);
+      color.lerp(white, t ** 6);
+      const radius = (smash ? 0.23 : 0.165) * t ** 0.72;
+      for (let j = 0; j <= segments; j++) {
+        const k = i * (segments + 1) + j;
+        const x = radius * rim[j][0],
+          y = radius * rim[j][1];
+        vertices.setXYZ(
+          k,
+          here.x + across.x * x + normal.x * y,
+          here.y + normal.y * y,
+          here.z + across.z * x + normal.z * y,
+        );
+        colors.setXYZ(k, color.r, color.g, color.b);
+      }
+    }
+    vertices.needsUpdate = colors.needsUpdate = true;
+  }
+  return { mesh, draw };
+}
+
 export function matchBall(scene: T.Scene, shadow: T.Texture, spots: T.Vector3[]) {
   const ball = ballMesh();
   const glow = new T.Sprite(
@@ -39,7 +100,11 @@ export function matchBall(scene: T.Scene, shadow: T.Texture, spots: T.Vector3[])
       blending: T.AdditiveBlending,
     }),
   );
-  const trail = new T.InstancedMesh(new T.SphereGeometry(1, 8, 5), new T.MeshBasicMaterial(), 28);
+  const trail = stroke();
+  // One unshadowed local light stays in the scene, even between points,
+  // so the renderer doesn't rebuild lighting programs during a rally.
+  const spark = new T.PointLight(0xffbd52, 0, 4);
+  scene.add(spark);
   const target = new T.Mesh(
     new T.RingGeometry(0.367, 0.434, 64),
     new T.MeshBasicMaterial({
@@ -82,13 +147,13 @@ export function matchBall(scene: T.Scene, shadow: T.Texture, spots: T.Vector3[])
   );
   landing.rotation.x = -Math.PI / 2;
   const group = new T.Group();
-  group.add(ball, glow, trail, target, foot, streaks, splash, landing);
+  group.add(ball, glow, trail.mesh, target, foot, streaks, splash, landing);
   scene.add(group);
   const matrix = new T.Matrix4();
-  const color = new T.Color();
   const sample = new T.Vector3();
 
   return ({ match, phase, step, reduced, winner }: MatchFrame, elapsed: number) => {
+    spark.intensity = 0;
     group.visible = winner === null;
     if (!group.visible) return;
     const { shot, turn, read, flightMs } = match;
@@ -123,7 +188,12 @@ export function matchBall(scene: T.Scene, shadow: T.Texture, spots: T.Vector3[])
     foot.position.set(ball.position.x, 0.03, ball.position.z);
     foot.material.opacity = 1 - ball.position.y * 0.17;
     glow.position.copy(ball.position);
-    glow.scale.setScalar(smash ? 1.62 : 0.98);
+    const pop = flying && !reduced ? (1 - clamp(elapsed / 240)) ** 2 : 0;
+    glow.scale.setScalar((smash ? 1.7 : 0.98) + pop * (smash ? 4.1 : 2.34));
+    spark.position.copy(ball.position);
+    spark.position.y += 0.55;
+    spark.color.copy(read ? mint : smash ? gold : yellow);
+    spark.intensity = (smash ? 2.2 : 0.45) + pop * (smash ? 9 : 3.1);
     glow.material.color.copy(smash ? orange : yellow);
     const open = progress >= opensAt;
     landing.visible = flying && distance < BOUNCE;
@@ -139,31 +209,8 @@ export function matchBall(scene: T.Scene, shadow: T.Texture, spots: T.Vector3[])
     target.lookAt(0, 10.6, 22);
     target.scale.setScalar((1 + 1.7 * (1 - progress)) * (1 - 0.018 * end.z));
     target.renderOrder = 9;
-    trail.visible = flying && !reduced && progress < 1;
-    if (trail.visible) {
-      trail.count = smash ? 28 : 17;
-      for (let i = 0; i < trail.count; i++) {
-        position(Math.max(0, progress - (i + 1) * (smash ? 0.0095 : 0.0065)), sample);
-        const t = 1 - i / trail.count;
-        const r = Math.sqrt(t) * (smash ? 0.242 : 0.17);
-        matrix.makeScale(r, r, r).setPosition(sample);
-        trail.setMatrixAt(i, matrix);
-        if (read) {
-          color.copy(mint).lerp(white, t * t);
-        } else if (smash) {
-          color
-            .copy(orange)
-            .lerp(gold, t ** 2)
-            .lerp(white, t ** 7);
-        } else {
-          color.copy(yellow).lerp(white, t * t);
-        }
-        trail.setColorAt(i, color);
-      }
-      trail.instanceMatrix.needsUpdate = true;
-      trail.instanceColor!.needsUpdate = true;
-      trail.frustumCulled = false;
-    }
+    trail.mesh.visible = flying && !reduced && progress < 1;
+    if (trail.mesh.visible) trail.draw(position, progress, smash, read);
     streaks.visible = flying && !reduced && elapsed < 360;
     if (streaks.visible) {
       streaks.frustumCulled = false;

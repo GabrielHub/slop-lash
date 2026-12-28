@@ -8,6 +8,7 @@ from pathlib import Path
 
 import bpy
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -109,6 +110,8 @@ def animal(name, fur, kit, trim):
         oval((x, -.08, .147), (.246, .33, .15), white)
         oval((x, -.08, .078), (.252, .34, .078), trim)
         oval((x, -.18, .186), (.238, .196, .107), kit)
+        for y in [-.23, -.31]:
+            rod((x-.097, y, .266), (x+.097, y, .266), .022, white)
         part(name + ("_Left" if s < 0 else "_Right"), (x, 0, .55), root)
     oval((0, 0, .55), (.49, .35, .23), ink)
     oval((0, 0, .925), (.514, .405, .52), kit, n=16)
@@ -158,9 +161,12 @@ def animal(name, fur, kit, trim):
     else:
         for s in [-1, 1]:
             oval((s*.108, -.704, 1.859), (.029, .026, .042), "158377")
-    oval((0, -.716 if name == "Frog" else -.738, 1.537), (.146, .066, .093), ink)
-    oval((0, -.766 if name == "Frog" else -.782, 1.507), (.094, .037, .05), pink)
     head = part(name + "_Head", (0, 0, 1.836), root)
+
+    # The mouth can cheer, gasp or flatten independently of the muzzle.
+    oval((0, -.716 if name == "Frog" else -.738, 1.537), (.161, .066, .088), ink, n=16)
+    oval((0, -.766 if name == "Frog" else -.782, 1.507), (.094, .037, .05), pink)
+    part(name + "_Mouth", (0, 0, 1.537), head)
 
     for s in [-1, 1]:
         frog = name == "Frog"
@@ -168,7 +174,7 @@ def animal(name, fur, kit, trim):
         if frog:
             oval((x, y, z), (.231, .116, .237), white, n=16)
             y -= .098
-        oval((x, y, z), (.118, .079, .151), ink, n=16)
+        oval((x, y, z), (.128, .082, .164), ink, n=16)
         oval((x-.036, y-.067, z+.064), (.046, .022, .047), white)
         oval((x+.041, y-.070, z-.043), (.021, .017, .021), "bbd8ff")
     part(name + "_Eyes", (0, 0, z), head)
@@ -199,6 +205,10 @@ def animal(name, fur, kit, trim):
     else:
         oval((0, -.005, 2.172), (.809, .642, .178), trim, n=24)
         oval((0, -.024, 2.194), (.804, .641, .136), kit, n=24)
+        # Two tails at the knot keep the headband legible from behind.
+        for s in [-1, 1]:
+            oval((.14*s, .65, 2.057), (.078, .059, .217), kit, -.7*s)
+        oval((0, .644, 2.17), (.13, .105, .097), trim)
         if name == "Bear":
             oval((0, -.534, 2.147), (.61, .362, .061), gold, n=16)
         else:
@@ -211,12 +221,49 @@ def animal(name, fur, kit, trim):
     return root
 
 
+def bake_contact(root):
+    """Bake short-range occlusion into the existing vertex colours, no UVs."""
+    meshes = [o for o in root.children_recursive if o.type == "MESH"]
+    points, triangles = [], []
+    for obj in meshes:
+        base = len(points)
+        points.extend(obj.matrix_world @ vert.co for vert in obj.data.vertices)
+        triangles.extend([base + i for i in poly.vertices] for poly in obj.data.polygons)
+    tree = BVHTree.FromPolygons(points, triangles)
+    samples = []
+    for i in range(32):
+        z = 2 * (i + .5) / 32 - 1
+        r = math.sqrt(1 - z*z)
+        samples.append(Vector((r * math.cos(2.4*i), r * math.sin(2.4*i), z)))
+    for obj in meshes:
+        if obj.name.endswith(("_Eyes", "_Mouth", "_Racket")):
+            continue
+        attr = obj.data.color_attributes["Fur"]
+        for v, tint in zip(obj.data.vertices, attr.data):
+            # The bind pose uses translation-only pivots.
+            n = v.normal
+            p = obj.matrix_world @ v.co + .008*n
+            hits = 0
+            for d in samples:
+                weight = d.dot(n)
+                if weight > .05:
+                    length = tree.ray_cast(p, d, .27)[3]
+                    if length is not None:
+                        hits += weight * (1 - length / .27)
+            fade = min(1, hits / 8)
+            r, g, b, a = tint.color
+            tint.color = (r * (1-.42*fade), g * (1-.55*fade), b * (1-.3*fade), a)
+
+
 roster = [
     animal("Fox", "ff8322", "ff483c", "b51448"),
     animal("Bunny", "ffaccf", "ff483c", "b51448"),
     animal("Bear", "65b8fe", "00e5d3", "1e56dc"),
     animal("Frog", "66e87b", "00e5d3", "1e56dc"),
 ]
+bpy.context.view_layer.update()
+for mascot in roster:
+    bake_contact(mascot)
 bpy.ops.export_scene.gltf(
     filepath=str(folder / "mascots.glb"), export_format="GLB", export_yup=True,
     export_vertex_color="ACTIVE", export_texcoords=False, export_normals=True,

@@ -1,6 +1,8 @@
 "use client";
 
 import { useQuery } from "convex/react";
+import { harborModel, useArcadeWarmup } from "@/games/core/arcade-stage";
+import { haulAudio } from "@/games/core/arcade-audio";
 import { api } from "../../../../convex/_generated/api";
 import { GAME_META } from "@/games/meta";
 import { canSubscribe, useModeView, useRoom } from "@/room/context";
@@ -129,6 +131,20 @@ function Screen({ phone }: { phone: boolean }) {
   return phone ? <Controls snapshot={rig} syncing={false} /> : <StageBoard snapshot={rig} />;
 }
 
+const loadHarbor = () => import("./harbor");
+
+function StageEffects() {
+  useArcadeWarmup(harborModel, loadHarbor, haulAudio);
+  return null;
+}
+
+// The first timed lift starts as soon as the crew leaves the lobby.
+function ControllerLobby() {
+  const { live } = useRoom();
+  useArcadeWarmup(live ? harborModel : null, loadHarbor);
+  return <p className="text-center font-bold text-ink">Hold to pull. Let go to brake.</p>;
+}
+
 export const slophaulUi: GameUi = {
   name: GAME_META.SLOPHAUL.name,
   theme: GAME_META.SLOPHAUL.theme,
@@ -141,7 +157,9 @@ export const slophaulUi: GameUi = {
     "All let go to land inside the green ring",
   ],
   Stage: () => <Screen phone={false} />,
+  StageEffects,
   Controller: () => <Screen phone />,
+  ControllerLobby,
   chrome: ({ room }) => ({ stageRail: room.status === "LOBBY", phoneBar: false }),
   ownsStageClock: () => true,
   playsOwnPhaseCue: ({ room }) => room.phase === "RESULT" || room.status === "FINISHED",

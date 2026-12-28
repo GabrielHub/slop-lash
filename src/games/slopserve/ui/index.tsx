@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { assetUrl } from "@/lib/asset-url";
-import { createSoundBank } from "@/lib/sounds";
+import { serveAudio as foley } from "@/games/core/arcade-audio";
+import { mascotModel, useArcadeWarmup } from "@/games/core/arcade-stage";
 import { bounceAt } from "./match-frame";
 import { GAME_META } from "@/games/meta";
 import type { GameUi } from "@/room/game-ui";
@@ -15,11 +15,7 @@ import { tutorial } from "../tutorial/entry";
 import { Controller, ControllerLobby } from "./controller";
 import { Stage } from "./stage";
 
-const foley = createSoundBank("slopserve", {
-  strike: { src: assetUrl("/sfx/slopfight/fight-strike-1.mp3") },
-  smash: { src: assetUrl("/sfx/slopfight/fight-strike-3.mp3") },
-  bounce: { src: assetUrl("/sfx/slopfight/foundry-pop-1.mp3") },
-});
+const loadCourt = () => import("./tennis");
 
 function StageEffects() {
   const {
@@ -33,9 +29,7 @@ function StageEffects() {
   const target = teams[turn].lane;
   const { phase, phaseStartedAt, step } = room;
   const bounce = bounceAt(flightMs, contactWindow(step, match).early);
-  useEffect(() => {
-    if (live) foley.preload();
-  }, [live]);
+  useArcadeWarmup(mascotModel, loadCourt, foley);
   // Keep the bounce on the ball's clock. Late viewers skip past impacts.
   useEffect(() => {
     if (!live || phase !== "RALLY") return;
@@ -45,8 +39,8 @@ function StageEffects() {
       () =>
         foley.play("bounce", {
           pan: target ? 0.45 : -0.45,
-          gain: 0.64,
-          semitones: -3,
+          gain: 0.8,
+          jitter: 0.65,
         }),
       bounce - elapsed,
     );
@@ -59,8 +53,9 @@ function StageEffects() {
         run: () =>
           foley.play(shot === "smash" ? "smash" : "strike", {
             pan: source ? 0.45 : -0.45,
-            gain: 0.75,
-            semitones: shot === "smash" ? 2 : shot === "perfect" ? 9 : 6,
+            gain: shot === "perfect" ? 1.05 : 0.85,
+            semitones: shot === "perfect" ? 2 : 0,
+            jitter: 0.6,
           }),
         shake: shot === "smash" ? "soft" : undefined,
       },

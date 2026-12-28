@@ -88,6 +88,30 @@ export function bowl(size: number) {
       ring(ctx, radius, 9, "#0d12383b");
       ring(ctx, radius + 5, 4, "#95ddff33");
     }
+    // The original centre crest is etched under the clearcoat. Two
+    // indexing rings and alternating grip panels lead the eye to the rim.
+    for (let i = 0; i < 48; i++) {
+      ctx.rotate(TAU / 48);
+      ring(ctx, 332, i % 4 ? 10 : 18, i % 4 ? "#98cafb3a" : "#b5dcff84", 0, 0.092);
+      ring(ctx, 737, i % 12 ? 4 : 10, i % 12 ? "#98cafb38" : "#b5dcff81", 0, 0.114);
+      if (i % 4) {
+        plate(ctx, "#5b82d529", 743, -27, 859, -72, 865, 1, 747, 31);
+        plate(ctx, "#440d6e28", 747, 37, 865, 6, 865, 18, 744, 47);
+      }
+    }
+    // Fine skidding cuts scatter reflections without obscuring players.
+    for (let i = 1; i < 196; i++) {
+      const angle = i * 2.39996;
+      const radius = 175 + ((i * 137) % 654);
+      ring(
+        ctx,
+        radius,
+        0.8 + (i % 3) * 0.32,
+        i % 2 ? "#84b4fa1f" : "#07091e3b",
+        angle,
+        angle + 0.02 + 0.11 * (i % 5),
+      );
+    }
     for (let i = 0; i < 12; i++) {
       ctx.rotate(TAU / 12);
       plate(ctx, "#050d1f", 1027, -26, 1129, -65, 1151, 13, 1040, 47);
@@ -103,14 +127,34 @@ export function bowl(size: number) {
         ring(ctx, 949, 23, "#b0dfff48", a, a + 0.008);
       }
       plate(ctx, "#ffffff09", 325, 0, 960, -61, 960, 107);
-      plate(ctx, "#446096", 861, -34, 901, -61, 901, 61, 861, 34);
-      plate(ctx, "#7bb3fb7d", 840, 0, 874, -26, 874, 26);
+      for (const x of [812, 855, 898]) {
+        plate(
+          ctx,
+          x === 898 ? "#98c7f5a8" : "#79acfa6a",
+          x,
+          0,
+          x + 38,
+          -36,
+          x + 58,
+          -36,
+          x + 20,
+          0,
+          x + 58,
+          36,
+          x + 38,
+          36,
+        );
+      }
     }
     for (let i = 0; i < 3; i++) {
       ctx.rotate(TAU / 3);
-      plate(ctx, "#b2d4ff32", 0, -40, 145, -236, 268, -82, 136, -162, 70, -40);
-      ring(ctx, 302, 16, "#9bcfff4a", -1, 0.66);
+      plate(ctx, "#b2d4ff39", 0, -40, 145, -236, 268, -82, 136, -162, 70, -40);
+      plate(ctx, "#b2d4ff68", 145, -236, 268, -82, 136, -162);
+      ring(ctx, 292, 17, "#9bcfff53", -1, 0.66);
+      ring(ctx, 295, 3, "#86d9ff65", -0.89, 0.48);
     }
+    ring(ctx, 46, 8, "#accfff55");
+    disk(ctx, 26, "#a3c5ff4a");
     const reflection = ctx.createLinearGradient(-530, -510, 555, 565);
     disk(
       ctx,

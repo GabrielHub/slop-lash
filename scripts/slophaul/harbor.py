@@ -56,23 +56,38 @@ def duck():
         orb(g, (s*.151, -.22, .065), (.139, .178, .06), orange)
     orb(g, (0, .335, .301), (.135, .186, .105), "#ffdd23", (37,0,0))
     orb(g, (0, -.074, .523), (.348, .33, .315), "#ffdf25")
-    face(g, .545, .369, .146, .047)
+    face(g, .545, .369, .146, .058)
     orb(g, (0, -.401, .445), (.153, .122, .043), "#e75520")
     orb(g, (0, -.418, .48), (.167, .135, .055), "#ff8e23")
+    # Reflective vest, safety collar and zip.
+    orb(g,(0,.051,.179),(.384,.38,.186),"#ff7b17")
+    block(g,(0,-.332,.197),(.027,.028,.214),ink,.006)
+    for side in [-1,1]:
+        block(g,(side*.117,-.313,.196),(.072,.027,.16),gold,.012,(0,8*side,12*side))
+    g.torus(.322,.044,(0,0,.298),segs=28,color="#064359")
+    g.build()
+    g=Geo("Prop_Helmet")
     # Hard hat with a raised crest and a small enamel badge.
     orb(g, (0, -.046, .711), (.336, .326, .213), orange)
     orb(g, (0, -.046, .746), (.075, .325, .201), "#ffa41a")
     orb(g, (0, -.103, .706), (.383,.384,.041), "#ff7b17")
-    block(g, (0,-.364,.792), (.165,.043,.117), white)
+    block(g, (0,-.364,.792), (.2,.046,.143), white)
     block(g, (0,-.389,.792), (.11,.014,.043), "#06888f")
     block(g, (0,-.389,.792), (.043,.014,.09), "#06888f")
+    for side in (-1,1):
+        for i in range(3):
+            block(g,(side*(.122+.039*i),-.292,.811),(.021,.03,.059),ink,.006,(0,0,32*side))
     g.build()
 
 
 def cake():
     g = Geo("Prop_Cake")
     for r,z,h,n in [(.424,0,.29,16),(.302,.29,.24,12),(.19,.53,.189,9)]:
+        if z==.29:
+            g.build()
+            g=Geo("Prop_Tiers")
         disc(g,z,r,h,"#ff92a8")
+        disc(g,z+.087,r+.008,.013,"#ffb541")
         disc(g,z+.028,r+.008,.045,"#fc5078")
         disc(g,z+h-.056,r+.016,.065,white)
         for i,(x,y,_) in enumerate(radial(n,r,h+z-.06)):
@@ -80,7 +95,15 @@ def cake():
         for p in radial(n,r+.006,z+.015):
             g.sphere(.03,p,segs=6,rings=4,color="#ffe1cb")
     for p in radial(8,.34,.341):
-        orb(g,p,(.043,.043,.058),red)
+        orb(g,p,(.052,.052,.067),red)
+        g.sphere((.033,.035,.014),(p[0],p[1],.404),segs=6,rings=4,color="#52bf58")
+    for p in radial(7,.24,.59):
+        g.sphere(.028,p,segs=7,rings=5,color=gold)
+    for angle in (0,90,180,270):
+        a=math.radians(angle)
+        x=.277*math.sin(a)
+        y=.277*math.cos(a)
+        g.sphere((.062,.035,.057),(x,y,.401),segs=8,rings=6,color=red)
     for s in (-1,1):
         orb(g,(s*.067,0,.842),(.091,.062,.114),red,(0,25*s,0))
         orb(g,(s*.067,-.044,.892),.022,white)
@@ -97,8 +120,12 @@ def ufo():
         orb(g,p,(.045,.045,.039),gold)
     disc(g,.365,.324,.042,ink)
     disc(g,.407,.296,.032,aqua)
+    for x,y,z in radial(10,.456,.302):
+        g.sphere(.021,(x,y,z),segs=6,rings=4,color=white)
+    g.build()
+    g=Geo("Prop_Pilot")
     orb(g, (0,0,.591),(.267,.257,.223),"#a4f846")
-    face(g,.615,.223,.109,.048)
+    face(g,.615,.223,.109,.059)
     g.tube([(-.046,-.249,.559),(0,-.258,.54),(.046,-.249,.559)],.011,color=ink)
     for s in (-1,1):
         g.stick((.078*s,0,.758),(.173*s,0,.93),.017,color="#83de22")
@@ -159,10 +186,19 @@ def dock():
     for p in radial(8,.36,.47):
         g.cyl(.024,.02,p,color=silver,segs=6)
     g.build()
+    g=Geo("Prop_Pad")
+    disc(g,-.036,1.093,.056,steel)
+    disc(g,.006,1.081,.031,ink)
+    for i,(x,y,z) in enumerate(radial(28,1.142,.026)):
+        angle=360*i/28
+        block(g,(x,y,z),(.066,.2,.048),silver if i%7 else "#2edb7f",.011,(0,0,angle))
+    g.build()
     g=Geo("Prop_Carrier")
     disc(g,.003,.436,.083,ink)
     disc(g,.086,.452,.071,silver)
     disc(g,.157,.421,.039,white)
+    for i,(x,y,z) in enumerate(radial(20,.446,.118)):
+        block(g,(x,y,z),(.027,.098,.057),gold if i%2 else ink,.004,(0,0,18*i))
     for p in radial(16,.398,.196):
         g.cyl(.02,.009,p,color=steel,segs=6)
     g.build()
@@ -170,6 +206,9 @@ def dock():
     disc(g,0,1,.22,ink)
     disc(g,.22,.95,.091,white)
     disc(g,.311,.862,.12,red)
+    for i,(x,y,z) in enumerate(radial(18,.989,.119)):
+        block(g,(x,y,z),(.036,.222,.129),red,.011,(0,0,i*20))
+    g.torus(.824,.024,(0,0,.425),segs=32,color="#ff9380")
     g.torus(.949,.047,(0,0,.173),segs=32,color="#ed2e47")
     for a in (45,-45):
         block(g,(0,0,.446),(1.093,.24,.064),white,.026,(0,0,a))
@@ -179,6 +218,19 @@ def dock():
 
 
 def harbor():
+    # Pilings, lamps and a protective row of rubber fenders.
+    g=Geo("Prop_Fenders")
+    for i in range(7):
+        x=(i-3)*1.18
+        for side in (-1,1):
+            g.torus(.185,.062,(x,3.796*side,-.163),rot=(90,0,0),segs=12,color=ink)
+            block(g,(x,3.604*side,.072),(.162,.198,.069),silver)
+            block(g,(x,3.604*side,.132),(.128,.165,.061),"#ff8c19")
+    for side in (-1,1):
+        for i in range(3):
+            y=(i-1)*1.91
+            g.torus(.194,.073,(5.268*side,y,-.162),rot=(0,90,0),segs=12,color=ink)
+    g.build()
     # A separate quay, stacked containers and lattice jibs across the channel.
     g=Geo("Prop_Quay")
     block(g,(0,0,-.07),(21,2.57,.72),"#33577b",.08)
@@ -207,6 +259,8 @@ def harbor():
         for i in range(12):
             u=x-2.28+i*.38
             g.stick((u,-.585,2.85+.36*(i%2)),(u+.38,-.585,3.21-.36*(i%2)),.037,color=gold)
+        for i in range(4):
+            g.cyl(.07,.06,(x-.32+i*.21,-.371,3.28),segs=6,color=red)
         for offset in [-.09,.09]:
             g.stick((x-2*s+offset,-.4,2.88),(x-2*s+offset,-.4,1.77),.022,color=ink)
         block(g,(x-2*s,-.4,1.72),(.36,.42,.21),gold)
@@ -221,6 +275,11 @@ def harbor():
     block(g,(0,.01,.569),(.612,.774,.2),"#18638a",.063)
     block(g,(0,-.03,.709),(.742,.89,.112),white,.051)
     block(g,(0,-.03,.76),(.583,.71,.067),red)
+    for side in (-1,1):
+        for y in (-.265,-.132,0,.132,.265):
+            block(g,(.312*side,y,.638),(.03,.023,.129),white,.003)
+        for i in range(3):
+            block(g,((i-1)*.145,side*.395,.642),(.022,.021,.126),white,.003)
     g.cyl(.127,.275,(0,-.606,.298),color=steel)
     g.cyl(.128,.079,(0,-.606,.573),color=red)
     g.cyl(.079,.082,(0,-.606,.583),color=ink)
@@ -231,6 +290,8 @@ def harbor():
             g.torus(.111,.038,(s*.466,y,.238),rot=(0,90,0),color=ink)
     g.build()
     g=Geo("Prop_Freight")
+    block(g,(0,0,-.088),(1.273,5.451,.31),"#8e363e",.092)
+    block(g,(0,0,.012),(1.29,5.46,.135),ink,.043)
     for i,c in enumerate(["#ec533b","#00979b","#1c598a"]):
         y=(i-1)*1.76
         block(g,(0,y,0),(1.108,1.69,.74),c,.045)

@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { useRoom, usePlayers } from "@/room/context";
-import { playSound } from "@/lib/sounds";
+import { haulAudio } from "@/games/core/arcade-audio";
 import { buzz, useReducedAfterMount, useStageFx } from "@/room/moment";
 import { HAUL_MS, MIN_PLAYERS, SETTLE_MS } from "../constants";
 import { guide } from "../guide";
@@ -200,6 +200,14 @@ function usePlayback(snapshot: Rig, phone: boolean) {
   const reduced = useReducedAfterMount();
   const fx = useStageFx();
   const { phaseStartedAt, round, phase } = room;
+  // A hold sends many server checkpoints. Start the motor only when the
+  // first cable engages and fade it as soon as everyone releases.
+  const powered = live && !phone && phase === "HAUL" && frame.power.some(Boolean);
+  useEffect(() => {
+    if (!powered) return;
+    const motor = haulAudio.loop("winch", { fadeIn: 0.09, gain: 0.55 });
+    return () => motor.stop(0.12);
+  }, [powered]);
   useEffect(() => {
     if (phase !== "HAUL") return;
     const rig = { ...snapshot, power: [...snapshot.power], expires: [...snapshot.expires] };
@@ -223,18 +231,18 @@ function usePlayback(snapshot: Rig, phone: boolean) {
       if (live && lastBump.current < rig.bumps && rig.at - rig.lastBump < 250) {
         if (phone) buzz([25, 35, 50]);
         else {
-          playSound("stamp-slam", { gain: 0.8, pan: rig.x / 500 - 1 });
+          haulAudio.play("bumper", { gain: 0.9, pan: rig.x / 500 - 1, jitter: 1 });
           if (!reduced) fx.shake("soft");
         }
       }
       const above = rig.height >= CLEARANCE;
       if (live && above && !lifted.current) {
         if (phone) buzz([18, 36, 18]);
-        else playSound("prompt-advance", { gain: 0.5, semitones: 3, pan: rig.x / 500 - 1 });
+        else haulAudio.play("slack", { gain: 0.65, pan: rig.x / 500 - 1, jitter: 1.2 });
       }
       if (live && rig.settled && !touching.current) {
         if (phone) buzz(65);
-        else playSound("stamp-slam", { gain: 0.5, semitones: -4, pan: rig.x / 500 - 1 });
+        else haulAudio.play("landing", { gain: 0.9, pan: rig.x / 500 - 1 });
       }
       lifted.current = above;
       touching.current = rig.settled > 0;

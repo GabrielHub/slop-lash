@@ -22,43 +22,118 @@ export function halo(stops: string[]) {
 function skyline() {
   return paint(1920, 1080, (c) => {
     c.scale(1.5, 1.5);
-    const sky = c.createLinearGradient(0, 0, 0, 192);
-    sky.addColorStop(0, "#563986");
-    sky.addColorStop(0.4, "#ea5c95");
-    sky.addColorStop(0.78, "#ffa74e");
-    sky.addColorStop(1, "#ffdea4");
+    const sky = c.createLinearGradient(0, 0, 0, 194);
+    sky.addColorStop(0, "#423073");
+    sky.addColorStop(0.4, "#e45686");
+    sky.addColorStop(0.76, "#ffa969");
+    sky.addColorStop(1, "#ffebbf");
     c.fillStyle = sky;
     c.fillRect(0, 0, 1280, 720);
-    const sunset = c.createRadialGradient(640, 156, 38, 640, 156, 231);
-    sunset.addColorStop(0, "#ffd780");
-    sunset.addColorStop(1, "#fd5a8c00");
-    c.fillStyle = sunset;
-    c.fillRect(0, 0, 1280, 350);
-    c.fillStyle = "#fff7b8";
+    const haze = c.createRadialGradient(640, 150, 34, 640, 150, 265);
+    haze.addColorStop(0, "#fff392");
+    haze.addColorStop(0.35, "#ffa348ba");
+    haze.addColorStop(1, "#ff633000");
+    c.fillStyle = haze;
+    c.fillRect(0, 0, 1280, 340);
+    c.fillStyle = "#fffae1";
     c.beginPath();
-    c.arc(640, 160, 51, 0, Math.PI * 2);
+    c.arc(640, 158, 56, 0, Math.PI * 2);
     c.fill();
-    c.fillStyle = "#ffe7da9c";
-    for (let i = 0; i < 37; i++) {
+    for (let i = 0; i < 38; i++) {
       const x = (i * 119) % 1250;
-      const y = (i * 43) % 137;
+      const y = 4 + ((i * 43) % 136);
+      c.fillStyle = i % 2 ? "#ffae894c" : "#ffe47860";
       c.beginPath();
-      c.ellipse(x, y, 6 + (i % 5) * 11, 1.1, 0, 0, Math.PI * 2);
+      c.ellipse(x, y, 10 + ((i * 7) % 64), 1.8, -0.016, 0, Math.PI * 2);
       c.fill();
     }
-    for (let i = 0; i < 54; i++) {
-      const x = i * 25;
-      if (Math.abs(x - 628) < 68) continue;
-      const top = 102 + ((i * 37) % 62);
-      c.fillStyle = i % 2 ? "#6b487e" : "#55396e";
-      c.fillRect(x, top, 24, 120);
-      c.fillRect(x + 3, top - 5, 12, 6);
-      c.fillStyle = "#ffd49c";
-      for (let w = 0; w < 24; w++)
-        if ((w * 13 + i) % 7 < 3)
-          c.fillRect(x + 2 + (w % 4) * 6, top + 4 + Math.floor(w / 4) * 7, 3, 2);
+    c.fillStyle = "#99518865";
+    for (let i = 0; i < 81; i++) {
+      const x = i * 16;
+      if (Math.abs(x - 633) < 84) continue;
+      const top = 90 + ((i * 29) % 47);
+      c.fillRect(x, top, 15, 120);
+      c.fillRect(x + 4, top - 6, 9, 8);
     }
   });
+}
+
+// A nearer layer just outside the back wall moves against the sunset on
+// camera punches. Keep a gap around the sun and the middle of the net.
+function waterfront() {
+  return paint(1920, 180, (c) => {
+    const shade = c.createLinearGradient(0, 0, 0, 154);
+    shade.addColorStop(0, "#59316a");
+    shade.addColorStop(1, "#253063");
+    for (let i = 0; i < 54; i++) {
+      const x = i * 36;
+      if (Math.abs(x - 945) < 108) continue;
+      const top = 35 + ((i * 43) % 74);
+      c.fillStyle = shade;
+      c.fillRect(x, top, 34, 156);
+      c.fillRect(x + 8, top - 5, 18, 6);
+      c.fillStyle = "#ff8e7391";
+      c.fillRect(x, top, 34, 2);
+      c.fillRect(x + (x < 960 ? 32 : 0), top, 2, 122);
+      for (let w = 0; w < 36; w++) {
+        if ((i * 7 + w * 13) % 8 < 4) continue;
+        c.fillStyle = w % 3 ? "#ffd99a" : "#ff9797";
+        c.fillRect(x + 5 + (w % 4) * 7, top + 8 + Math.floor(w / 4) * 9, 4, 5);
+      }
+    }
+    for (const x of [152, 314, 643, 766, 1154, 1277, 1606, 1768]) {
+      c.save();
+      c.translate(x, 154);
+      c.scale(x < 960 ? 1 : -1, 1);
+      c.fillStyle = "#322551";
+      c.beginPath();
+      c.moveTo(-7, 0);
+      c.quadraticCurveTo(-10, -48, 18, -106);
+      c.quadraticCurveTo(-1, -49, 6, 0);
+      c.fill();
+      c.translate(18, -102);
+      for (let f = 0; f < 7; f++) {
+        c.save();
+        if (f > 3) c.scale(-1, 1);
+        c.rotate((f % 4) * 0.58 - 0.63);
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.quadraticCurveTo(36, -36, 75, 4);
+        c.quadraticCurveTo(41, -6, 28, 4);
+        c.lineTo(34, -6);
+        c.lineTo(0, 0);
+        c.fill();
+        c.restore();
+      }
+      c.restore();
+    }
+  });
+}
+
+// Tileable acrylic grit. R and G hold small tangent-space deviations.
+// Reuse green for roughness so the grit and the glints stay registered.
+function enamel() {
+  const n = 128;
+  const texels = new Uint8Array(4 * n * n);
+  let seed = 347;
+  const noise = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  for (let i = 0; i < texels.length; i += 4) {
+    texels[i] = 104 + 48 * noise();
+    texels[i + 1] = 104 + 48 * noise();
+    texels[i + 2] = 255;
+    texels[i + 3] = 255;
+  }
+  const map = new T.DataTexture(texels, n, n);
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.repeat.set(6, 6);
+  map.magFilter = T.LinearFilter;
+  map.generateMipmaps = true;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.needsUpdate = true;
+  return map;
 }
 
 function surface() {
@@ -83,7 +158,41 @@ function surface() {
       c.fillRect(side * 5.82, -7.1, side * 1.18, 14.2);
       c.fillRect(-7, side * 3.66, 14, side * 3.44);
     }
-    c.fillStyle = "#c3ffff14";
+    // Feather the perimeter and ground the tape and posts into the court.
+    const rail = c.createLinearGradient(0, -10.4, 0, -7.4);
+    rail.addColorStop(0, "#0e1548c9");
+    rail.addColorStop(1, "#0e154800");
+    c.fillStyle = rail;
+    c.fillRect(-10, -10.4, 20, 3);
+    const net = c.createLinearGradient(0, -0.2, 0, 0.8);
+    net.addColorStop(0, "#08295400");
+    net.addColorStop(0.45, "#08295451");
+    net.addColorStop(1, "#08295400");
+    c.fillStyle = net;
+    c.fillRect(-7.55, -0.2, 15.1, 1);
+    for (const sign of [-1, 1]) {
+      const pool = c.createRadialGradient(sign * 9.8, -5, 0, sign * 9.8, -5, 7);
+      pool.addColorStop(0, sign === 1 ? "#4bf7ed85" : "#ff8d8457");
+      pool.addColorStop(1, "#627cda00");
+      c.fillStyle = pool;
+      c.fillRect(-10, -10, 20, 20);
+      c.fillStyle = sign === 1 ? "#63fffac9" : "#ff896fab";
+      c.save();
+      c.scale(sign, 1);
+      for (let j = 0; j < 6; j++) {
+        c.beginPath();
+        const y = j * 0.76 - 2;
+        c.moveTo(7.55, y);
+        c.lineTo(8.18, y - 0.24);
+        c.lineTo(8.84, y);
+        c.lineTo(8.84, y + 0.24);
+        c.lineTo(8.18, y);
+        c.lineTo(7.55, y + 0.24);
+        c.fill();
+      }
+      c.restore();
+    }
+    c.fillStyle = "#c3ffff0b";
     for (let x = -10; x < 11; x += 0.25) c.fillRect(x, -11, 0.018, 22);
     c.strokeStyle = "#f4ffff";
     c.lineWidth = 0.088;
@@ -155,20 +264,44 @@ function netTexture() {
 /** A single batched stand and four tiers of spectators frame the playing surface. */
 export function buildCourt(scene: T.Scene) {
   scene.background = skyline();
+  const horizon = new T.Mesh(
+    new T.PlaneGeometry(40, 3.75),
+    new T.MeshBasicMaterial({ map: waterfront(), transparent: true, depthWrite: false }),
+  );
+  horizon.position.set(0, 0.6, -13.5);
+  horizon.renderOrder = -1;
+  scene.add(horizon);
+  const grit = enamel();
   const floor = new T.Mesh(
     new T.PlaneGeometry(21, 22),
-    new T.MeshLambertMaterial({ map: surface() }),
+    new T.MeshStandardMaterial({
+      map: surface(),
+      normalMap: grit,
+      normalScale: new T.Vector2(0.14, 0.14),
+      roughness: 1,
+      roughnessMap: grit,
+    }),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
+  const mesh = new T.PlaneGeometry(15, 1.17, 28);
+  const edge = mesh.getAttribute("position");
+  for (let i = 0; i < edge.count; i++) {
+    if (edge.getY(i) > 0) edge.setY(i, edge.getY(i) - 0.085 * (1 - (edge.getX(i) / 7.5) ** 2));
+  }
   const net = new T.Mesh(
-    new T.PlaneGeometry(15, 1.17),
+    mesh,
     new T.MeshBasicMaterial({ map: netTexture(), transparent: true, depthWrite: false }),
   );
   net.position.y = 0.585;
   scene.add(net);
-  const sign = new T.MeshBasicMaterial({ map: banner() });
+  const signs = new T.InstancedMesh(
+    new T.PlaneGeometry(),
+    new T.MeshBasicMaterial({ map: banner() }),
+    9,
+  );
+  let sign = 0;
   const blocks: [number, number, number, number, number, number, string][] = [];
   const fans: [number, number, number, string][] = [];
   const bulbs = halo(["#ffffff", "#b6ffff5a", "#84ccff00"]);
@@ -186,14 +319,18 @@ export function buildCourt(scene: T.Scene) {
       [10.15 * s, 1.15, 0, 0.59, 0.09, 22, side],
     );
     for (let i = 0; i < 3; i++) {
-      const wall = new T.Mesh(new T.PlaneGeometry(6.9, 0.74), sign);
-      wall.rotation.y = (-s * Math.PI) / 2;
-      wall.position.set(9.85 * s, 0.59, -7 + i * 7);
-      scene.add(wall);
+      signs.setMatrixAt(
+        sign++,
+        new T.Matrix4()
+          .makeRotationY((-s * Math.PI) / 2)
+          .scale(new T.Vector3(6.9, 0.74, 1))
+          .setPosition(9.85 * s, 0.59, -7 + i * 7),
+      );
     }
-    const board = new T.Mesh(new T.PlaneGeometry(5, 0.76), sign);
-    board.position.set(s * 7.53, 0.54, -10.13);
-    scene.add(board);
+    signs.setMatrixAt(
+      sign++,
+      new T.Matrix4().makeScale(5, 0.76, 1).setPosition(s * 7.53, 0.54, -10.13),
+    );
     for (let row = 0; row < 4; row++) {
       const x = s * (10.85 + row * 0.76);
       const y = 1.05 + row * 0.55;
@@ -232,9 +369,8 @@ export function buildCourt(scene: T.Scene) {
     flare.scale.set(7.4, 4.2, 1);
     scene.add(flare);
   }
-  const center = new T.Mesh(new T.PlaneGeometry(4.4, 0.76), sign);
-  center.position.set(0, 0.54, -10.13);
-  scene.add(center);
+  signs.setMatrixAt(sign, new T.Matrix4().makeScale(4.4, 0.76, 1).setPosition(0, 0.54, -10.13));
+  scene.add(signs);
   blocks.push(
     [0, 0.52, -10.5, 21, 1.05, 0.69, "#12204b"],
     [0, 1.06, -10.5, 21, 0.07, 0.71, "#83feff"],
@@ -245,36 +381,86 @@ export function buildCourt(scene: T.Scene) {
     stands.setColorAt(i, new T.Color(color));
   });
   scene.add(stands);
-  const spectators = new T.InstancedMesh(
-    new T.SphereGeometry(1, 8, 6),
-    new T.MeshLambertMaterial(),
-    fans.length,
-  );
-  const eyes = new T.InstancedMesh(
-    new T.SphereGeometry(0.039, 5, 4),
-    new T.MeshBasicMaterial({ color: 0x211539 }),
-    fans.length * 2,
-  );
-  fans.forEach(([x, y, z, color], i) => {
-    spectators.setMatrixAt(
-      i,
-      new T.Matrix4().makeScale(0.27, 0.25 + 0.04 * (i % 4), 0.27).setPosition(x, y, z),
-    );
-    spectators.setColorAt(i, new T.Color(color));
-    for (let j = 0; j < 2; j++) {
-      eyes.setMatrixAt(
-        i * 2 + j,
-        new T.Matrix4().makeTranslation(
-          x - Math.sign(x) * (0.13 + j * 0.107),
-          y + 0.076,
-          z + 0.21 - j * 0.113,
-        ),
+  // Share a phase per spectator across their features, so each fan
+  // bobs as a unit while a wave rolls from the back to the near stand.
+  const wave = { value: new T.Vector2() };
+  function section(detail: number, count: number) {
+    const head = new T.SphereGeometry(1, detail, detail - 2);
+    const material = new T.MeshLambertMaterial();
+    const offset = new T.InstancedBufferAttribute(new Float32Array(count), 1);
+    head.setAttribute("wavePhase", offset);
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.crowdWave = wave;
+      shader.vertexShader =
+        `uniform vec2 crowdWave;
+        attribute float wavePhase;\n` +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          `
+        #include <begin_vertex>
+        float swing = .5 + .5 * sin(crowdWave.x + wavePhase);
+        transformed.y += swing * swing * crowdWave.y / length(instanceMatrix[1].xyz);
+      `,
+        );
+    };
+    const group = new T.InstancedMesh(head, material, count);
+    scene.add(group);
+    let cursor = 0;
+    return (
+      i: number,
+      color: string,
+      dx: number,
+      dy: number,
+      dz: number,
+      w: number,
+      h: number,
+      d: number,
+    ) => {
+      const [x, y, z] = fans[i];
+      group.setMatrixAt(
+        cursor,
+        new T.Matrix4().makeScale(w, h, d).setPosition(x + dx, y + dy, z + dz),
+      );
+      group.setColorAt(cursor, new T.Color(color));
+      offset.setX(cursor, z * 0.7 + (i % 4) * 0.28);
+      cursor++;
+    };
+  }
+  const body = section(8, fans.length);
+  const features = section(5, fans.length * 7);
+  fans.forEach(([x, , , color], i) => {
+    const inward = -Math.sign(x);
+    const h = 0.27 + 0.033 * (i % 3);
+    body(i, color, 0, 0, 0, 0.282, h, 0.282);
+    const dark = "#23163a";
+    for (const s of [-1, 1]) {
+      // Cheering paws, round ears and a pair of dark oval eyes.
+      features(
+        i,
+        color,
+        inward * 0.146,
+        i % 5 === 0 ? 0.115 : -0.05,
+        0.055 + 0.22 * s,
+        0.087,
+        0.1,
+        0.091,
+      );
+      features(i, color, -0.082 * inward * s, h * 0.87, 0.128 * s, 0.092, 0.092, 0.092);
+      features(
+        i,
+        dark,
+        inward * (0.17 + 0.067 * s),
+        h * 0.21,
+        0.206 - 0.064 * s,
+        0.042,
+        0.054,
+        0.042,
       );
     }
+    features(i, dark, inward * 0.202, -0.023, 0.21, 0.035, 0.027 + 0.024 * (i % 2), 0.035);
   });
-  scene.add(spectators, eyes);
-  const key = new T.DirectionalLight(0xffedd8, 2.05);
-  key.position.set(-8, 15, 6);
+  const key = new T.DirectionalLight(0xffddaf, 2.33);
+  key.position.set(-4, 12, -8);
   key.castShadow = true;
   Object.assign(key.shadow.camera, {
     left: -12,
@@ -288,10 +474,10 @@ export function buildCourt(scene: T.Scene) {
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.normalBias = 0.024;
   key.shadow.bias = -0.0005;
-  const rim = new T.DirectionalLight(0xffcfdf, 1.86);
-  rim.position.set(1, 5, -8);
-  scene.add(key, rim, new T.HemisphereLight(0xfff7e9, 0xc0c5ff, 1.82));
-  return (cheer: number) => {
-    spectators.position.y = eyes.position.y = cheer;
+  const rim = new T.DirectionalLight(0xd8eeff, 1.64);
+  rim.position.set(5, 4, 8);
+  scene.add(key, rim, new T.HemisphereLight(0xfff7ec, 0xc7b9ff, 1.67));
+  return (time: number, cheer: boolean, reduced: boolean) => {
+    wave.value.set(time * 0.009, reduced ? 0 : cheer ? 0.26 : 0.06);
   };
 }

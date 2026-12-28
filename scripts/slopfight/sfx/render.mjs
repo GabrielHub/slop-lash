@@ -22,11 +22,9 @@ import {
   rng,
   trimTail,
 } from "./dsp.mjs";
-import { SOUNDS } from "./sounds.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../..");
-const OUT_DIR = path.join(repoRoot, "public/sfx/slopfight");
 
 /**
  * Loops are stored as [last PRE samples][the loop][first POST samples]. MP3
@@ -47,6 +45,9 @@ const args = Object.fromEntries(
 const only = typeof args.only === "string" ? new Set(args.only.split(",")) : null;
 const kbps = Number(args.kbps ?? 96);
 const wavDir = typeof args.wav === "string" ? path.resolve(args.wav) : null;
+// --arcade selects the three controller games. Keep their output and cleanup separate.
+const { SOUNDS } = args.arcade ? await import("./arcade.mjs") : await import("./sounds.mjs");
+const OUT_DIR = path.join(repoRoot, "public/sfx", args.arcade ? "arcade" : "slopfight");
 
 function withLoopRolls(loop) {
   const L = loop.length;
