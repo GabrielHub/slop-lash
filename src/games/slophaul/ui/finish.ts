@@ -98,7 +98,7 @@ export function contactShadow(size: number, opacity: number) {
   return shade;
 }
 
-// Reuse a single burst for takeoff, hard contact and the 800 ms
+// Reuse a single burst for takeoff, hard contact and the
 // touchdown. All shards are emitted in world space from the event site.
 export function wake() {
   const group = new Group();

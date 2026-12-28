@@ -3,12 +3,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useModeView, usePlayers, useRoom } from "@/room/context";
 import { useReducedAfterMount } from "@/room/moment/use-reduced";
-import { FULL_HEAT, GAME_POINT } from "../constants";
+import { FULL_HEAT, GAME_POINT, PRESSURE_STEP } from "../constants";
 import {
   champion,
   contactWindow,
   defender,
   opposite,
+  perfectOnly,
   receiver,
   teamNames,
   type Side,
@@ -68,6 +69,7 @@ function Athlete({
   slot,
   name,
   active,
+  ready,
   reading,
   strike,
   result,
@@ -79,6 +81,7 @@ function Athlete({
   slot: number;
   name: string;
   active: boolean;
+  ready: boolean;
   reading: boolean;
   strike: boolean;
   result: "won" | "lost" | null;
@@ -128,16 +131,27 @@ function Athlete({
           }}
         >
           {reading && (
-            <g transform={`translate(${lane ? 122 : -126} 0)`}>
-              <path d="M-33-16H41L32 16H-42Z" fill="#ffcc50" />
-              <text y="7" fontSize="20" fontWeight="900" fontStyle="italic" fill="#081b2e">
+            <g transform={`translate(${lane ? 130 : -132} 0)`}>
+              <path d="M-40-18H54L43 18H-51Z" fill="#ffcc50" />
+              <text y="8" fontSize="24" fontWeight="900" fontStyle="italic" fill="#081b2e">
                 READ
               </text>
             </g>
           )}
-          <path d="M-83-16H89L80 16H-91Z" fill={active ? "#dcff54" : "#06152d"} />
+          {active && (
+            <path
+              d={lane ? "M97 0L122-17V17Z" : "M-99 0L-124-17V17Z"}
+              fill={ready ? "#dcff54" : "white"}
+              stroke="#06152d"
+              strokeWidth="3"
+            />
+          )}
+          <path
+            d="M-83-16H89L80 16H-91Z"
+            fill={active ? (ready ? "#dcff54" : "white") : "#06152d"}
+          />
           <path d="M-83-16H-76L-85 16H-92Z" fill="currentColor" />
-          <text y="7" fontSize="21" fontWeight="800" fill={active ? "#081b2e" : "#fff"}>
+          <text y="7" fontSize={side ? 25 : 22} fontWeight="800" fill={active ? "#081b2e" : "#fff"}>
             {short.length > 8 ? short.slice(0, 7).join("") + "…" : name}
           </text>
         </g>
@@ -191,7 +205,8 @@ function Ball() {
       shadowFrames.push({ transform: shift(cx, y), opacity: 0.64 - height * 0.002 });
       ringFrames.push({
         transform:
-          shift(end, ground[turn] - scale[turn] * 83) + ` scale(${1 + (1 - progress) * 1.8})`,
+          shift(end, ground[turn] - scale[turn] * 83) +
+          ` scale(${1 + (1 - Math.min(1, progress / opensAt)) * 1.8})`,
       });
       if (!flying) break;
     }
@@ -297,21 +312,39 @@ export function Stage() {
   });
   const player = receiver(match);
   const reader = room.phase === "RALLY" ? defender(match) : null;
-  const readyToHit = useContact(!final && !point);
+  const { ready: readyToHit, at } = useContact(!final && !point);
+  const timing = useRef<SVGRectElement>(null);
+  useLayoutEffect(() => {
+    if (!timing.current || !at) return;
+    const animation = timing.current.animate(
+      [{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }],
+      {
+        duration: at,
+        delay: room.phaseStartedAt - clockOffsetMs - Date.now(),
+        fill: "both",
+      },
+    );
+    return () => animation.cancel();
+  }, [at, clockOffsetMs, room.phaseStartedAt]);
   const charged = !serving && match.teams[match.turn].heat === FULL_HEAT;
   const instruction = serving ? "Serve!" : charged ? "Smash!" : "Swing!";
   const name = byId(player)?.name ?? "";
   const hot = match.shot === "smash";
-  const label =
-    match.read && !serving
-      ? "Good read · extra time"
-      : serving
-        ? "Tap or flick"
-        : hot
-          ? "Smash!"
-          : match.shot === "perfect"
-            ? "Perfect!"
-            : "Rally";
+  const pressure = !serving && perfectOnly(room.step, match);
+  const next = room.step === PRESSURE_STEP - 1;
+  const label = next
+    ? "Perfect only next"
+    : pressure
+      ? "Perfect only"
+      : match.read && !serving
+        ? "Good read · extra time"
+        : serving
+          ? "Tap or flick"
+          : hot
+            ? "Smash!"
+            : match.shot === "perfect"
+              ? "Perfect!"
+              : "Rally";
   return (
     <main className={s.stage}>
       <div className={s.court}>
@@ -380,6 +413,7 @@ export function Stage() {
                 lane={team.players.length === 1 ? team.lane : i}
                 name={byId(id)?.name ?? ""}
                 active={!final && !point && player === id}
+                ready={readyToHit}
                 reading={reader === id}
                 strike={
                   room.phase === "RALLY" &&
@@ -490,25 +524,65 @@ export function Stage() {
             </g>
           ) : (
             <g transform="translate(640 668)">
-              <path d="M-267-36H288L268 44H-287Z" fill="url(#score-panel)" />
+              <path
+                d="M-281-35H301L281 44H-301Z"
+                fill={readyToHit ? "#dcff54" : "url(#score-panel)"}
+              />
+              {!readyToHit && (
+                <rect
+                  ref={timing}
+                  x="-280"
+                  y="-35"
+                  width="580"
+                  height="6"
+                  fill={pressure ? "#ffcf61" : colors[match.turn]}
+                />
+              )}
+              <g transform="translate(-239 5)">
+                <circle r="32" fill="#192451" stroke={colors[match.turn]} strokeWidth="4" />
+                <g clipPath="url(#face)">
+                  <g transform="scale(.56)">
+                    <use
+                      href="#roster"
+                      x={
+                        -128 -
+                        256 * (match.turn * 2 + match.teams[match.turn].players.indexOf(player))
+                      }
+                      y="-104"
+                    />
+                  </g>
+                </g>
+              </g>
               <text
-                y="-9"
-                fill={match.read ? "#56ffda" : hot ? "#ffad56" : "#fff"}
-                fontSize="23"
+                x="27"
+                y="-8"
+                fill={
+                  readyToHit
+                    ? "#1d4033"
+                    : pressure || next
+                      ? "#ffcf61"
+                      : match.read
+                        ? "#56ffda"
+                        : hot
+                          ? "#ffad56"
+                          : colors[match.turn]
+                }
+                fontSize="21"
                 fontWeight="900"
                 fontStyle="italic"
               >
-                {label.toUpperCase()} {serving || match.read ? "" : `×${room.step}`}
+                {label.toUpperCase()} {serving || match.read || next ? "" : `×${room.step}`}
               </text>
               <text
+                x="27"
                 y="31"
-                fontSize="39"
+                fontSize={readyToHit ? 44 : 39}
                 fontWeight="900"
                 fontStyle="italic"
-                fill={readyToHit ? (charged ? "#ffcc50" : "#e4ff52") : "#fff"}
+                fill={readyToHit ? "#06152d" : "#fff"}
               >
                 {Array.from(name).slice(0, 8).join("")} ·{" "}
-                {readyToHit ? instruction.toUpperCase() : "GET READY"}
+                {readyToHit ? instruction.toUpperCase() : "READY"}
               </text>
             </g>
           )}

@@ -48,6 +48,8 @@ export interface GameUi extends Pick<GameMeta, "name" | "tagline"> {
   /** Shown after the lobby, through to the final results (from the lobby on, with `ownsLobby`). */
   Stage: ComponentType;
   Controller: ComponentType;
+  /** Timed controls are already active on entry. Cut straight to play on both screens. */
+  realtime?: boolean;
   /** Extra lobby content, e.g. a persona strip or a topic picker. */
   StageLobby?: ComponentType;
   ControllerLobby?: ComponentType;

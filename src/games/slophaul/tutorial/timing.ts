@@ -17,5 +17,8 @@ export const { script, timing } = arcadeLesson([
     chapter: "Landing",
     say: "Everyone let go to brake and lower the cargo into the green ring.",
   },
-  { id: "clean", say: "Dodge the bumpers. Quick deliveries and clean runs earn bonus points." },
+  {
+    id: "clean",
+    say: "Fast and clean earns extra. Hit a bumper? Land in the gold center to win back fifty points.",
+  },
 ]);

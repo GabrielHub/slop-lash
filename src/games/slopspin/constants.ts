@@ -1,10 +1,10 @@
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 4;
 export const TOTAL_ROUNDS = 5;
-export const BUILD_SECONDS = 32;
-export const LAUNCH_SECONDS = 10;
+export const BUILD_SECONDS = 25;
+export const LAUNCH_SECONDS = 8;
 export const BATTLE_MS = 20_000;
-export const OPEN_RIM_MS = BATTLE_MS - 5_000;
+export const OPEN_RIM_MS = BATTLE_MS - 7_000;
 export const BASIC_MS = 1_600;
 export const SKILL_MS = 4_200;
 export const ULT_READY_MS = 6_000;

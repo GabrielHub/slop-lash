@@ -24,7 +24,7 @@ const READY_MS = 600;
 export const COMET_MS = 480;
 const HOOK_MS = 580;
 const RUSH_MS = 460;
-export const GUARD_MS = 520;
+export const GUARD_MS = 660;
 
 type Top = Vector & {
   vx: number;
@@ -304,7 +304,7 @@ function applyInput(state: Battle, { seat, move }: Input) {
 
 // Select from the same positions for every seat. Break equal-distance ties
 // in the direction of the bowl's rotation, independent of seat number.
-function nearest(state: Battle, top: Top) {
+export function nearest(state: Battle, top: Top) {
   let best = Infinity;
   let target: Top | undefined;
   for (const rival of state.tops) {

@@ -25,7 +25,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { tide } from "./tide";
 import { beacon, contactShadow, lamps, planks, wake } from "./finish";
 import { harborModel } from "@/games/core/arcade-stage";
-import { CLEARANCE, HOIST, course, type Point, type Rig } from "../rig";
+import { CENTER_RATIO, CLEARANCE, HOIST, course, type Point, type Rig } from "../rig";
 
 import { SETTLE_MS } from "../constants";
 const xOf = (x: number) => (x - 500) / 100;
@@ -283,6 +283,7 @@ export async function harbor(
   disc(0.86, 0.965, 0.003, "#84ff84");
   const sonar = disc(0.98, 1.02, 0.005, "#e1ff70");
   const progress = disc(1.02, 1.175, 0.008, "#fff9bd");
+  const recovery = disc(CENTER_RATIO - 0.09, CENTER_RATIO, 0.009, "#ffda42");
   const groundMark = disc(0.41, 0.47, 0.011, "#182b3a");
   scene.add(groundMark);
   for (const [x, z, angle, w] of [
@@ -392,6 +393,7 @@ export async function harbor(
     }
     const bump = Math.max(0, 1 - (rig.at - rig.lastBump) / 300);
     const high = rig.height / HOIST;
+    recovery.visible = rig.bumps > 0;
     progress.geometry.setDrawRange(0, Math.floor((64 * rig.settled) / SETTLE_MS) * 6);
     const lift = 0.056 + rig.height / 100 + Math.sin(bump * Math.PI) * 0.137;
     carrier.position.set(xOf(rig.x), lift, zOf(rig.y));

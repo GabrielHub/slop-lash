@@ -29,11 +29,11 @@ export function useContact(enabled: boolean, vibrate = false) {
     const pulse = window.setTimeout(
       () => {
         setLit(phaseGeneration);
-        if (vibrate && live && delay > 0) buzz(32);
+        if (vibrate && live && delay > 0) buzz(52);
       },
       Math.max(0, delay),
     );
     return () => window.clearTimeout(pulse);
   }, [at, enabled, phaseGeneration, phaseStartedAt, clockOffsetMs, vibrate, live]);
-  return enabled && (!at || lit === phaseGeneration);
+  return { ready: enabled && (!at || lit === phaseGeneration), at };
 }

@@ -16,7 +16,7 @@ function scene(id: string, phase: string, round: number, count: number): Fixture
   } else if (round === 3) {
     Object.assign(rig, { x: 504, y: 288, at: 8000, bumps: 1 });
   }
-  const points = deliveryPoints(rig);
+  const points = deliveryPoints(rig, round);
   const players = ["Kiki", "Ben", "Monty", "Nina"]
     .slice(0, count)
     .map((name) => fixturePlayer(name, name, { score: Math.max(0, round - 1) * 195 + points }));

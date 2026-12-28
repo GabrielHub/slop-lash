@@ -126,7 +126,9 @@ export function HostDock({ placement }: { placement: "stage" | "docked" }) {
   const canPlayAgain = useCanPlayAgain();
   // A new phase disarms any pending press.
   const { armed, press: pressTwice } = useTwoTap({ resetOn: room.phaseGeneration });
-  const awake = useAwake(IDLE_MS);
+  // In a real-time game this dock overlaps the scoreboard. A new TV
+  // connection should see play immediately, even during a late join.
+  const awake = useAwake(ui.realtime ? 1_500 : IDLE_MS, !ui.realtime);
   const cardShowing = useTitleCardShowing();
   const [playersOpen, setPlayersOpen] = useState(false);
   const [focused, setFocused] = useState(false);

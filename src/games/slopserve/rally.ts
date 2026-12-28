@@ -1,6 +1,6 @@
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { Match } from "../../../convex/slopserve/tables";
-import { EARLY_MS, FULL_HEAT, GAME_POINT, LATE_MS } from "./constants";
+import { EARLY_MS, FULL_HEAT, GAME_POINT, LATE_MS, PRESSURE_STEP } from "./constants";
 
 export type Side = Match["turn"];
 export const opposite = (side: Side) => (side === 0 ? 1 : 0);
@@ -50,12 +50,21 @@ export function nextServe(match: Match, replayed = false): Match {
 
 type Incoming = Pick<Match, "shot" | "read">;
 
+const perfect = { early: 120, late: 180 };
+
+export function perfectOnly(step: number, incoming?: Incoming) {
+  return step >= PRESSURE_STEP && !incoming?.read;
+}
+
 /** A blind smash demands anticipation. Reading it buys time even after the phone lights up. */
 export function contactWindow(step: number, incoming?: Incoming) {
-  const pressure = Math.min(190, Math.max(0, step - 3) * 24);
+  // A correct read protects this ball only. Use the same perfect window
+  // for server deadlines, grade, TV countdown and the phone's release cue.
+  if (perfectOnly(step, incoming)) return perfect;
+  const pressure = Math.min(130, Math.max(0, step - 3) * 18);
   const blindSmash = incoming?.shot === "smash" && !incoming.read;
-  const early = EARLY_MS - pressure - (blindSmash ? 100 : 0);
-  const late = LATE_MS - pressure + (incoming?.read ? 80 : blindSmash ? -40 : 0);
+  const early = EARLY_MS - pressure - (blindSmash ? 30 : 0);
+  const late = LATE_MS - pressure + (incoming?.read ? 80 : blindSmash ? -20 : 0);
   return { early, late };
 }
 
@@ -64,7 +73,7 @@ export function gradeSwing(offset: number, step = 1, incoming?: Incoming) {
   const { early, late } = contactWindow(step, incoming);
   if (offset < -early) return "early";
   if (offset >= late) return "late";
-  return offset >= -120 && offset < 180 ? "perfect" : "drive";
+  return offset >= -perfect.early && offset < perfect.late ? "perfect" : "drive";
 }
 
 /** A full team meter fires on the next successful return, never on a serve. */

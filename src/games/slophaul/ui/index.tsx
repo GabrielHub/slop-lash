@@ -10,7 +10,7 @@ import type { GameUi } from "@/room/game-ui";
 import { useMoment } from "@/room/moment";
 import { usePhaseCountdown } from "@/room/timer";
 import { HAUL_MS } from "../constants";
-import { course, type Rig } from "../rig";
+import { course, onCenter, type Rig } from "../rig";
 import { tutorial } from "../tutorial/entry";
 import { Cargo } from "./cargo";
 import { Controls } from "./controls";
@@ -26,11 +26,7 @@ function StageBoard({ snapshot }: { snapshot: Rig }) {
   return (
     <section className={css.stage}>
       <div className={css.table}>
-        <Field
-          snapshot={snapshot}
-          ids={seats}
-          showHints={room.round === 1 || remaining <= HAUL_MS / 1000 - 8}
-        />
+        <Field snapshot={snapshot} ids={seats} remaining={remaining} />
         <h2 className={css.manifest}>
           <span>
             {room.round}/{room.totalRounds}
@@ -79,6 +75,13 @@ function Receipt({ phone }: { phone: boolean }) {
     },
   ]);
   const score = players[0]?.score ?? 0;
+  const detail = !rig.bumps
+    ? "Clean +50"
+    : onCenter(rig, room.round)
+      ? "Center save +50"
+      : rig.bumps === 1
+        ? "1 bump"
+        : rig.bumps + " bumps";
   return (
     <section className={css.receipt}>
       <div className={css.ticket}>
@@ -96,7 +99,7 @@ function Receipt({ phone }: { phone: boolean }) {
           {final
             ? `${deliveries} of ${room.totalRounds} delivered`
             : success
-              ? `${(rig.at / 1000).toFixed(1)}s · ${rig.bumps ? (rig.bumps === 1 ? "1 bump" : rig.bumps + " bumps") : "Clean delivery!"}`
+              ? `${(rig.at / 1000).toFixed(1)}s · ${detail}`
               : room.round < room.totalRounds
                 ? "New cargo coming up"
                 : "Last load of the shift"}
@@ -147,6 +150,7 @@ function ControllerLobby() {
 
 export const slophaulUi: GameUi = {
   name: GAME_META.SLOPHAUL.name,
+  realtime: true,
   theme: GAME_META.SLOPHAUL.theme,
   tagline: GAME_META.SLOPHAUL.tagline,
   ambient: "stars",

@@ -120,6 +120,7 @@ function StageEffects() {
 
 export const slopspinUi: GameUi = {
   name: GAME_META.SLOPSPIN.name,
+  realtime: true,
   tagline: GAME_META.SLOPSPIN.tagline,
   theme: GAME_META.SLOPSPIN.theme,
   ambient: "stars",

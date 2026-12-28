@@ -17,18 +17,7 @@ export function FrozenRoom({ children }: { children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<RoomContextValue>(room);
   // Track the room while present; once leaving, keep the last one seen.
   if (present && snapshot !== room) setSnapshot(room);
-  const { view, capability, clockOffsetMs, live, run } = present ? room : snapshot;
-  return (
-    <StaticRoomProvider
-      view={view}
-      capability={capability}
-      clockOffsetMs={clockOffsetMs}
-      live={live}
-      run={run}
-    >
-      {children}
-    </StaticRoomProvider>
-  );
+  return <StaticRoomProvider {...(present ? room : snapshot)}>{children}</StaticRoomProvider>;
 }
 
 /**
@@ -75,13 +64,28 @@ export function Scene({
   id,
   surface,
   enterFirst = false,
+  instant = false,
   children,
 }: {
   id: string;
   surface: "stage" | "phone";
   enterFirst?: boolean;
+  instant?: boolean;
   children: ReactNode;
 }) {
+  // A live swing, launch or lift can arrive during the outgoing scene's
+  // exit. Keep the normal scene keys, with no delay or invisible controls.
+  if (instant) {
+    return surface === "phone" ? (
+      <div key={id} className="flex flex-1 flex-col">
+        {children}
+      </div>
+    ) : (
+      <div key={id} data-stage-scene="" className="relative flex min-h-0 flex-1 flex-col">
+        {children}
+      </div>
+    );
+  }
   if (surface === "phone") {
     return (
       <motion.div

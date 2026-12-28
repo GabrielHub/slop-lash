@@ -19,6 +19,7 @@ export type Rig = Point & {
 const STEP_MS = 20;
 export const CLEARANCE = 46;
 export const HOIST = 92;
+export const CENTER_RATIO = 0.5;
 const d = Math.SQRT1_2;
 const corners = [
   { x: -d, y: -d },
@@ -45,6 +46,7 @@ const courses = [
     start: { x: 220, y: 350 },
     target: { x: 770, y: 230 },
     radius: 96,
+    thrust: 16,
     bumpers: [],
   },
   {
@@ -52,6 +54,7 @@ const courses = [
     start: { x: 800, y: 398 },
     target: { x: 225, y: 170 },
     radius: 83,
+    thrust: 14,
     bumpers: [{ x: 535, y: 310, r: 68 }],
   },
   {
@@ -59,6 +62,7 @@ const courses = [
     start: { x: 175, y: 145 },
     target: { x: 832, y: 365 },
     radius: 76,
+    thrust: 12,
     bumpers: [
       { x: 365, y: 182, r: 72 },
       { x: 633, y: 365, r: 72 },
@@ -109,7 +113,7 @@ function rebound(rig: Rig, nx: number, ny: number, depth: number) {
 
 /** Same fixed-size steps on the server and every screen. Velocity in dock units per second. */
 export function advanceRig(rig: Rig, round: number, elapsed: number): Rig {
-  const { target, radius, bumpers } = course(round);
+  const { target, radius, bumpers, thrust } = course(round);
   const directions = cables(rig.power.length);
   const until = Math.min(elapsed, HAUL_MS);
   while (!rig.delivered && rig.at + STEP_MS <= until) {
@@ -130,8 +134,10 @@ export function advanceRig(rig: Rig, round: number, elapsed: number): Rig {
     rig.height += rig.rise * (STEP_MS / 1000);
     if (rig.height <= 0) rig.height = rig.rise = 0;
     // Cap combined thrust to keep a four-person rig steerable.
-    const drive = 16 / Math.max(1, Math.sqrt(ax * ax + ay * ay) / 1.55);
-    const friction = ax || ay ? 0.925 : 0.9;
+    const drive = thrust / Math.max(1, Math.sqrt(ax * ax + ay * ay) / 1.55);
+    // The brakes bite harder when every player releases near the pad.
+    const brake = !active && (rig.x - target.x) ** 2 + (rig.y - target.y) ** 2 < (radius * 2) ** 2;
+    const friction = brake ? 0.84 : ax || ay ? 0.925 : 0.9;
     rig.vx = rig.vx * friction + drive * ax;
     rig.vy = rig.vy * friction + drive * ay;
     // End sub-pixel coasting so idle screens can stop requesting frames.
@@ -182,7 +188,13 @@ export function advanceRig(rig: Rig, round: number, elapsed: number): Rig {
   return rig;
 }
 
-export function deliveryPoints(rig: Rig) {
+export function onCenter(rig: Rig, round: number) {
+  const { target, radius } = course(round);
+  return Math.hypot(rig.x - target.x, rig.y - target.y) <= radius * CENTER_RATIO;
+}
+
+export function deliveryPoints(rig: Rig, round: number) {
   if (!rig.delivered) return 0;
-  return 100 + Math.floor((HAUL_MS - rig.at) / 1000) * 5 + (rig.bumps === 0 ? 50 : 0);
+  const bonus = !rig.bumps || onCenter(rig, round) ? 50 : 0;
+  return 100 + Math.floor((HAUL_MS - rig.at) / 1000) * 5 + bonus;
 }

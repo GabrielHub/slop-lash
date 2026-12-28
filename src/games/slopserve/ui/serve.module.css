@@ -230,7 +230,7 @@
 }
 
 .target {
-  width: min(70%, 29svh, 16rem);
+  width: min(61%, 29svh, 16rem);
   min-width: 8.5rem;
   aspect-ratio: 1;
   position: relative;
@@ -242,7 +242,7 @@
   box-shadow:
     0 7px 0 #0b1a34,
     0 0 0 12px #15405c;
-  transition: background 80ms;
+  transition: translate 80ms ease-out;
 }
 
 .target strong {
@@ -266,6 +266,18 @@
   --signal: #ffcc51;
 }
 
+.pad[data-ready="true"] {
+  --signal: #dcff54;
+  background: radial-gradient(closest-side, #dcff5444, #dcff5416 86%, transparent);
+}
+
+.pad[data-lane="0"] .target {
+  translate: -12% 0;
+}
+.pad[data-lane="1"] .target {
+  translate: 12% 0;
+}
+
 .pad[data-ready="true"] .target {
   background: var(--signal);
   border-color: var(--signal);
@@ -275,7 +287,7 @@
     0 0 45px color-mix(in srgb, var(--signal), transparent 63%);
 }
 
-.pad:active:not(:disabled) .target {
+.pad:active:not(:disabled):not([data-lane]) .target {
   translate: 0 4px;
 }
 
@@ -318,7 +330,7 @@
 
 .read {
   display: grid;
-  align-content: center;
+  grid-template-rows: auto 1fr auto;
   gap: 0.7rem;
   text-align: center;
   width: min(100%, 26rem);
@@ -338,7 +350,7 @@
 }
 .read button {
   flex: 1;
-  min-height: clamp(8rem, 25svh, 15rem);
+  min-height: 9rem;
   min-width: 0;
   padding: 0.25rem;
   font-size: 1.25rem;
@@ -359,7 +371,7 @@
 }
 .read span {
   display: block;
-  font-size: 2.7rem;
+  font-size: clamp(3.25rem, 9svh, 5rem);
   line-height: 1;
 }
 .read button[aria-pressed="true"] {
@@ -404,7 +416,8 @@
   .slash {
     opacity: 0;
   }
-  .runner {
+  .runner,
+  .target {
     transition: none;
   }
   .strike,
@@ -427,9 +440,18 @@
     font-size: 1.75rem;
   }
   .target {
-    width: min(64%, 24svh);
+    width: min(60%, 24svh);
   }
   .phoneHeader {
     font-size: 1rem;
+  }
+  .read button {
+    font-size: 1.03rem;
+  }
+  .pad {
+    min-height: 9rem;
+  }
+  .target strong {
+    font-size: 1.45rem;
   }
 }

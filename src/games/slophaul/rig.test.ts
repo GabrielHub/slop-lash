@@ -26,7 +26,20 @@ test("a bumper rebounds the cargo and a disconnected winch releases without anot
   advanceRig(rig, 2, 8000);
   expect(rig).toMatchObject({ power: [0, 0, 0], vx: 0, vy: 0, at: 8000 });
   expect(rig).toEqual(phone);
-  expect(deliveryPoints(rig)).toBe(0);
+  expect(deliveryPoints(rig, 2)).toBe(0);
+});
+
+test("a center landing can recover the clean bonus but never doubles it", () => {
+  const rig = startRig(2, 2);
+  Object.assign(rig, course(2).target);
+  advanceRig(rig, 2, 2000);
+  const clean = deliveryPoints(rig, 2);
+  rig.bumps = 2;
+  expect(deliveryPoints(rig, 2)).toBe(clean);
+  rig.x += course(2).radius * 0.8;
+  expect(deliveryPoints(rig, 2)).toBe(clean - 50);
+  rig.bumps = 0;
+  expect(deliveryPoints(rig, 2)).toBe(clean);
 });
 
 test("two winches clear a bumper together, dropping onto it kicks the load off", () => {
@@ -76,6 +89,7 @@ test("following the TV calls to move, brake and land works with each crew size",
         advanceRig(rig, round, t + 400);
       }
       expect(rig.delivered).toBe(true);
+      expect(rig.bumps).toBe(0);
     }
   }
 });

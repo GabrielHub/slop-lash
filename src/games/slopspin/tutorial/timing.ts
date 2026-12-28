@@ -1,5 +1,5 @@
 import { arcadeLesson } from "../../../tutorial/arcade";
-import { TOTAL_ROUNDS, ULT_READY_MS } from "../constants";
+import { BATTLE_MS, OPEN_RIM_MS, TOTAL_ROUNDS, ULT_READY_MS } from "../constants";
 
 export const { script, timing } = arcadeLesson([
   {
@@ -10,18 +10,21 @@ export const { script, timing } = arcadeLesson([
   {
     id: "launch",
     chapter: "Launch",
-    say: "Find your color and swipe to launch. A longer swipe gives you more spin.",
+    say: "Swipe far for full spin, or tap Quick launch to aim straight at center.",
   },
   {
     id: "basic",
     chapter: "Attack",
-    say: "Your top steers itself. Tap Rush or Hook to strike the nearest rival.",
+    say: "Watch your lights on the TV. Tap the left pad to attack the nearest rival.",
   },
-  { id: "counter", say: "Time your Skill. Counter reflects a hit. Burst pushes nearby tops away." },
+  {
+    id: "counter",
+    say: "Tap the middle pad for your Skill. Counter reflects hits. Burst blasts nearby tops away.",
+  },
   {
     id: "ult",
     chapter: "Ultimate",
-    say: `Your Ult charges in ${ULT_READY_MS / 1000} seconds. Fire Comet or Vortex once per round.`,
+    say: `Your right pad turns gold after ${ULT_READY_MS / 1000} seconds. Fire your Ult once per round.`,
   },
   {
     id: "ghost",
@@ -31,7 +34,7 @@ export const { script, timing } = arcadeLesson([
   {
     id: "rim",
     chapter: "Ring out",
-    say: "The rim turns red for the last five seconds. Knock rivals over it to send them flying.",
+    say: `The rim turns red for the last ${(BATTLE_MS - OPEN_RIM_MS) / 1000} seconds. Knock rivals over it to send them flying.`,
   },
   {
     id: "win",

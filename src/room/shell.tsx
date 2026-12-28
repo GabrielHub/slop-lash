@@ -115,7 +115,12 @@ function StageColumn({
       <StageFxProvider>
         {/* Inside the provider, so the game's stage-wide moments can shake and flash. */}
         {Effects && <Effects />}
-        <Scene id={sceneId} surface="stage" enterFirst={enterFirstScene}>
+        <Scene
+          id={sceneId}
+          surface="stage"
+          enterFirst={enterFirstScene}
+          instant={ui.realtime && !lobby}
+        >
           {tutorialScene ? (
             <StageTutorial run={tutorial} sound={live} keys={variant === "stage"} />
           ) : shellLobby ? (
@@ -161,6 +166,7 @@ function ControllerColumn({ variant }: { variant: "phone" | "docked" }) {
                 : (ui.controllerSceneKey?.(view) ?? phaseKey(view))
           }
           surface="phone"
+          instant={ui.realtime && !lobby}
         >
           {tutorial ? (
             <PhoneTutorial run={tutorial} docked={!phone} />

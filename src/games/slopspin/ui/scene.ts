@@ -138,13 +138,15 @@ function direct(
   follow.zoom += ((active ? ease((910 - reach) / 590) : 0) - follow.zoom) * followRate;
   const fit = Math.max(1, 1.69 / camera.aspect);
   const wide = (3360 - follow.zoom * 495 - kick * 76) * fit;
-  const tight = Math.min(wide, (1370 - advance * 380 + spread * 3.2) * fit);
+  // Keep charging rivals and nearby defenders visible between the corner
+  // pads. They can still act while an ultimate is winding up.
+  const tight = Math.min(wide, (1670 - advance * 305 + spread * 3.2) * fit);
   const distance = wide + (tight - wide) * focus;
   const elevation = 0.59 + 0.052 * Math.cos(now * 0.00068) - focus * 0.12 + kick * 0.012;
   const yaw = 0.105 * Math.sin(now * 0.00058) * (1 - focus) + (advance - 0.5) * 0.81 * focus;
   const boom = distance * Math.cos(elevation);
   const px = x * focus + follow.x * 0.33 * (1 - focus);
-  const py = 79 * focus;
+  const py = 123 * focus;
   const pz = z * focus + (155 + follow.z * 0.31) * (1 - focus);
   camera.position.set(
     px + boom * Math.sin(yaw),

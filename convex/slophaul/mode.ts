@@ -92,7 +92,7 @@ export const slophaulMode: GameMode = {
     }
     const elapsed = reason === "deadline" ? HAUL_MS : Date.now() - game.phaseStartedAt;
     const rig = advanceRig(row.rig, game.round, elapsed);
-    const points = deliveryPoints(rig);
+    const points = deliveryPoints(rig, game.round);
     await ctx.db.patch("slopHaulRigs", row._id, { rig });
     if (points) {
       await ctx.db.patch("slopHaulCrews", team._id, { points, deliveries: team.deliveries + 1 });

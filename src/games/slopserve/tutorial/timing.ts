@@ -1,5 +1,5 @@
 import { arcadeLesson } from "../../../tutorial/arcade";
-import { GAME_POINT } from "../constants";
+import { GAME_POINT, PRESSURE_STEP } from "../constants";
 
 export const { script, timing } = arcadeLesson([
   {
@@ -9,7 +9,7 @@ export const { script, timing } = arcadeLesson([
   },
   {
     id: "aim",
-    say: "Auto aim changes sides. Tap a lane to lock your aim, then tap again for auto.",
+    say: "Auto aim changes sides. Tap a lane to lock it, or hold and drag to steer one shot.",
   },
   {
     id: "swing",
@@ -18,7 +18,7 @@ export const { script, timing } = arcadeLesson([
   },
   {
     id: "timing",
-    say: "When it’s your turn, swing as the rings meet. Too early or late costs a point.",
+    say: "Watch your name on the TV. Tap, release or flick when the banner turns green.",
   },
   {
     id: "lanes",
@@ -27,10 +27,10 @@ export const { script, timing } = arcadeLesson([
   },
   {
     id: "read",
-    say: "See Read the return? Guess the lane before your rival hits for more time and bonus Heat.",
+    say: "See READ? Pick where your rival will hit. A good read buys time and bonus Heat.",
   },
   {
     id: "heat",
-    say: "Perfect returns build Heat faster. Fill the meter to smash your next return.",
+    say: `Fill your Heat meter to smash. From shot ${PRESSURE_STEP}, hit perfect or get a good read.`,
   },
 ]);

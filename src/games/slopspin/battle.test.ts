@@ -19,6 +19,7 @@ import {
 } from "./constants";
 
 import { DEFAULT_LOADOUT, type Loadout } from "./abilities";
+import { counterWindow, pressTime } from "./controls";
 
 const custom: Loadout = { basic: "hook", skill: "burst", ult: "vortex" };
 const up = { x: 0, y: -1 };
@@ -202,4 +203,44 @@ test.each([2, 3, 4])(
 
 test("two forfeits award nothing", () => {
   expect(outcome(startBattle([null, null], 1)).winners).toEqual([]);
+});
+
+test("an early press can bridge a short lockout but cannot spend a late or used ult", () => {
+  const {
+    tops: [top],
+  } = closeDuel();
+  top.guardUntil = 2200;
+  expect(pressTime(top, "basic", 1800)).toBeNull();
+  expect(pressTime(top, "basic", 2100)).toBe(2200);
+  expect(pressTime(top, "basic", 2400)).toBe(2400);
+  expect(pressTime(top, "ult", ULT_READY_MS - 90)).toBe(ULT_READY_MS);
+  expect(pressTime(top, "ult", BATTLE_MS - ULT_DELAY_MS + 1)).toBeNull();
+  top.ultAt = ULT_READY_MS;
+  expect(pressTime(top, "ult", ULT_READY_MS + 2000)).toBeNull();
+  expect(pressTime(top, "skill", ULT_READY_MS + ULT_DELAY_MS)).toBeNull();
+  top.spin = 0;
+  expect(pressTime(top, "basic", ULT_READY_MS + 2000)).toBeNull();
+});
+
+test("the counter cue comes late enough to reflect a real Vortex and vanishes on interruption", () => {
+  const state = startBattle([up, down], 1, [custom]);
+  state.at = ULT_READY_MS - STEP_MS;
+  Object.assign(state.tops[0], { y: 315, vy: 0 });
+  Object.assign(state.tops[1], { y: -315, vy: 0 });
+  const ult: Input = { seat: 0, at: ULT_READY_MS, move: "ult" };
+  advanceBattle(state, [ult], ULT_READY_MS);
+  expect(counterWindow(state, 1, state.at)).toBe(false);
+  advanceBattle(state, [ult], ULT_READY_MS + 340);
+  expect(counterWindow(state, 0, state.at)).toBe(false);
+  expect(counterWindow(state, 1, state.at)).toBe(true);
+  state.tops[0].spin = 0;
+  expect(counterWindow(state, 1, state.at)).toBe(false);
+  state.tops[0].spin = 90;
+  advanceBattle(
+    state,
+    [ult, { seat: 1, at: state.at + STEP_MS, move: "skill" }],
+    ULT_READY_MS + ULT_DELAY_MS,
+  );
+  expect(state.impacts.some((hit) => hit.seat === 1 && hit.kind === "counter")).toBe(true);
+  expect(counterWindow(state, 1, state.at)).toBe(false);
 });

@@ -1,17 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type PointerEvent,
+  type RefObject,
+} from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { usePhaseCountdown } from "@/room/timer";
 import { spinAudio } from "@/games/core/arcade-audio";
-import { canSubscribe, useModeView, useRoom, useRoomAction, useServerClock } from "@/room/context";
+import { canSubscribe, useModeView, useRoom, useRoomAction } from "@/room/context";
+import { counterWindow, nextReady, pressTime } from "../controls";
 import { buzz, useReducedAfterMount, useStageFx } from "@/room/moment";
 import { abilities, slots, type Slot } from "../abilities";
 import {
   advanceBattle,
   startBattle,
   canMove,
+  nearest,
   RIM,
   type Battle,
   type Impact,
@@ -235,15 +245,17 @@ function directionalAim(x: number, y: number, power = 1) {
   return { x: (x / distance) * power, y: (y / distance) * power };
 }
 
-function nextReady(top: Battle["tops"][number], slot: Slot) {
-  if (slot === "basic") return top.nextBasic;
-  if (slot === "skill") return top.nextSkill;
-  return ULT_READY_MS;
-}
-
 /** Match the order and symbols on the three phone pads, even for seats
  * on the right. A lit pad is usable now, including after a guard or cast. */
-function ChargeLights({ top, at }: { top: Battle["tops"][number]; at: number }) {
+function ChargeLights({
+  top,
+  at,
+  defend,
+}: {
+  top: Battle["tops"][number];
+  at: number;
+  defend: boolean;
+}) {
   return (
     <div className={css.lights}>
       {slots.map((slot) => {
@@ -257,10 +269,11 @@ function ChargeLights({ top, at }: { top: Battle["tops"][number]; at: number }) 
             data-slot={slot}
             data-ready={ready}
             data-spent={spent}
+            data-defend={slot === "skill" && defend}
             aria-label={abilities[action].name + (ready ? " ready" : " unavailable")}
           >
             <i style={{ width: (spent ? 0 : Math.min(1, Math.max(0, progress))) * 100 + "%" }} />
-            <AbilityIcon name={action} />
+            {spent ? <b>×</b> : <AbilityIcon name={action} />}
           </span>
         );
       })}
@@ -294,9 +307,9 @@ function Stage({ events, state, at }: { events: Input[]; state: Battle; at: numb
     );
   const caster = cue && players.find((p) => p.id === seats[cue.seat]);
   const call = building
-    ? "Build your top"
+    ? "Choose on your phone"
     : staging
-      ? "Swipe to launch"
+      ? "Launch now"
       : state.over
         ? at >= BATTLE_MS
           ? "Time!"
@@ -314,7 +327,7 @@ function Stage({ events, state, at }: { events: Input[]; state: Battle; at: numb
                   : at >= ULT_READY_MS && at < ULT_READY_MS + 850
                     ? "Ults ready"
                     : open
-                      ? "Ring out!"
+                      ? "Rim open!"
                       : at >= OPEN_RIM_MS - 3000
                         ? "Rim opens in " + Math.ceil((OPEN_RIM_MS - at) / 1000)
                         : "";
@@ -322,9 +335,7 @@ function Stage({ events, state, at }: { events: Input[]; state: Battle; at: numb
     <section className={css.stage} data-film={!!cast && !state.over}>
       <Bowl events={events} seat={-1} aim={aim} />
       <div className={css.clock} data-host={!!me?.isHost}>
-        <span>
-          Round {room.round}/{room.totalRounds}
-        </span>
+        <span>{building ? "Build" : `Round ${room.round}/${room.totalRounds}`}</span>
         {!untimed && <strong data-urgent={remaining <= 5}>{remaining}</strong>}
       </div>
       {call && (
@@ -337,6 +348,11 @@ function Stage({ events, state, at }: { events: Input[]; state: Battle; at: numb
           <h2 className={css.call} data-danger={open && !cue}>
             {call}
           </h2>
+          {cast && !state.over && (
+            <div className={css.fuse}>
+              <i style={{ width: Math.min(100, (100 * (at - cast.at)) / ULT_DELAY_MS) + "%" }} />
+            </div>
+          )}
         </div>
       )}
       <div className={css.track}>
@@ -345,12 +361,14 @@ function Stage({ events, state, at }: { events: Input[]; state: Battle; at: numb
           const top = state.tops[i];
           if (!top) return null;
           const out = !staging && !top.spin;
+          const defend = !staging && counterWindow(state, i, at);
           return (
             <div
               className={css.racer}
               key={p.id}
               data-seat={idx}
               data-out={out}
+              data-defend={defend}
               style={{ "--team": COLORS[i] } as React.CSSProperties}
             >
               <div className={css.id}>
@@ -368,11 +386,13 @@ function Stage({ events, state, at }: { events: Input[]; state: Battle; at: numb
                         : "Aiming"
                     : !launches[i]
                       ? "Missed launch"
-                      : top.ghost
-                        ? "Pulse armed"
-                        : canMove(top, at, { x: 0, y: 0 })
-                          ? "Ghost ready"
-                          : "Ghost"}
+                      : state.over || at + GHOST_DELAY_MS > BATTLE_MS
+                        ? "Out"
+                        : top.ghost
+                          ? "Pulse armed"
+                          : canMove(top, at, { x: 0, y: 0 })
+                            ? "Ghost ready"
+                            : "Ghost in " + Math.ceil((top.nextGhost - at) / 1000)}
                 </b>
               ) : (
                 <>
@@ -382,7 +402,8 @@ function Stage({ events, state, at }: { events: Input[]; state: Battle; at: numb
                     </div>
                     <b>{top.spin}%</b>
                   </div>
-                  <ChargeLights top={top} at={at} />
+                  <ChargeLights top={top} at={at} defend={defend} />
+                  {defend && <b className={css.guard}>Counter now</b>}
                 </>
               )}
             </div>
@@ -408,6 +429,7 @@ function Pad({
 }) {
   const {
     view: { room },
+    clockOffsetMs,
   } = useRoom();
   const { ready, launches } = useModeView("SLOPSPIN");
   const { act, pending, error } = useRoomAction();
@@ -415,13 +437,51 @@ function Pad({
   const origin = useRef<{ x: number; y: number; id: number } | null>(null);
   const [power, setPower] = useState(0);
   const top = state.tops[mine];
+  const defend = counterWindow(state, mine, at);
+  const lastDefend = useRef(false);
+  useEffect(() => {
+    if (defend && !lastDefend.current && !document.hidden) buzz([38, 24, 38]);
+    lastDefend.current = defend;
+  }, [defend]);
+  const [queued, setQueued] = useState<{ slot: Slot; due: number; phase: number } | null>(null);
+  const releaseQueue = useEffectEvent(() => {
+    if (!queued) return;
+    setQueued(null);
+    const now = Date.now() + clockOffsetMs - room.phaseStartedAt;
+    if (
+      queued.phase === room.phaseGeneration &&
+      !document.hidden &&
+      room.phase === "BATTLE" &&
+      top &&
+      now >= queued.due &&
+      now - queued.due < 140
+    )
+      send(queued.slot, now);
+  });
+  useEffect(() => {
+    if (!queued) return;
+    const delay = queued.due + room.phaseStartedAt - clockOffsetMs - Date.now();
+    const timer = window.setTimeout(releaseQueue, Math.max(0, delay + 4));
+    const cancel = () => {
+      window.clearTimeout(timer);
+      setQueued(null);
+    };
+    window.addEventListener("blur", cancel);
+    document.addEventListener("visibilitychange", cancel);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("blur", cancel);
+      document.removeEventListener("visibilitychange", cancel);
+    };
+  }, [queued, room.phaseStartedAt, clockOffsetMs]);
   // Distinct recharge pulses let players stay on the TV. Don't buzz for
   // the opening unlock, reconnects or a clock jump across old events.
   const previous = useRef(at);
   useEffect(() => {
     const last = previous.current;
     previous.current = at;
-    if (!top || state.over || at - last > 500 || at <= last || document.hidden) return;
+    if (!top || defend || queued || state.over || at - last > 500 || at <= last || document.hidden)
+      return;
     if (!top.spin) {
       if (last < top.nextGhost && at >= top.nextGhost && canMove(top, at, { x: 0, y: 0 })) buzz(24);
     } else if (last < ULT_READY_MS && at >= ULT_READY_MS && canMove(top, at, "ult"))
@@ -433,7 +493,7 @@ function Pad({
       canMove(top, at, "skill")
     )
       buzz([15, 40, 15]);
-  }, [at, state.over, top]);
+  }, [at, state.over, top, defend, queued]);
   if (!top) return null;
   const launch = room.phase === "LAUNCH";
   const locked = launch && ready[mine];
@@ -442,14 +502,24 @@ function Pad({
   const ghost = out && !!launches[mine] && !done;
   const available = !syncing && !pending && !done;
   const canAim = available && (launch ? !locked : ghost && canMove(top, at, { x: 0, y: 0 }));
-  function send(move: Move) {
-    if (!available || (!launch && !canMove(top, at, move))) return;
-    buzz(18);
+  function send(move: Move, when = at) {
+    if (!available || (!launch && !canMove(top, when, move))) return;
+    buzz(move === "ult" ? 42 : move === "skill" ? 26 : 15);
     void act(api.slopspin.play.steer, {
       gameId: room.id,
       generation: room.phaseGeneration,
       aim: move,
     });
+  }
+  function tap(slot: Slot) {
+    if (!available || queued) return;
+    const due = pressTime(top, slot, at);
+    if (due === null) return;
+    if (due === at) send(slot);
+    else {
+      buzz(8);
+      setQueued({ slot, due, phase: room.phaseGeneration });
+    }
   }
   function reset() {
     origin.current = null;
@@ -484,13 +554,16 @@ function Pad({
       send(vector ?? directionalAim(x - top.x, y - top.y, 0.75));
     } else {
       aim.current = vector;
-      setPower(vector ? Math.round(Math.hypot(vector.x, vector.y) * 100) : 0);
+      const charge = vector ? Math.round(Math.hypot(vector.x, vector.y) * 100) : 0;
+      if (charge === 100 && power !== 100) buzz(28);
+      setPower(charge);
     }
   }
   const casting = top.ultAt > 0 && at < top.ultAt + ULT_DELAY_MS;
   const shoves = ghost
     ? state.impacts.filter((e) => e.seat === mine && e.kind === "shove" && at - e.at < 1050).length
     : 0;
+  const target = !launch && !out && !done ? nearest(state, top) : null;
   const title = launch
     ? locked
       ? "Locked in"
@@ -499,23 +572,31 @@ function Pad({
         : "Swipe to launch"
     : done
       ? "Round over"
-      : ghost
-        ? "Ghost pulse"
-        : out
-          ? "Missed launch"
-          : casting
-            ? abilities[top.loadout.ult].name
-            : top.guardUntil > at
-              ? "Counter up"
-              : at >= OPEN_RIM_MS
-                ? "Rim open"
-                : at >= ULT_READY_MS && canMove(top, at, "ult")
-                  ? "Ult ready!"
-                  : "Time your hits";
+      : defend
+        ? "Counter now!"
+        : queued
+          ? abilities[top.loadout[queued.slot]].name + " queued"
+          : ghost
+            ? "Ghost pulse"
+            : out
+              ? "Missed launch"
+              : casting
+                ? abilities[top.loadout.ult].name
+                : top.guardUntil > at
+                  ? "Counter up"
+                  : at >= OPEN_RIM_MS
+                    ? "Rim open"
+                    : at >= ULT_READY_MS && canMove(top, at, "ult")
+                      ? "Ult ready!"
+                      : target
+                        ? "Target P" + (state.tops.indexOf(target) + 1)
+                        : "Ready";
   const hint = launch
     ? locked
       ? "Waiting for the other tops"
-      : "Swipe farther for more spin"
+      : power === 100
+        ? "Full power · Release to launch"
+        : "Swipe farther for full power"
     : done
       ? "Results incoming"
       : ghost
@@ -534,9 +615,11 @@ function Pad({
           ? "Back next round"
           : casting
             ? "Ultimate charging"
-            : at >= OPEN_RIM_MS
-              ? "Knock rivals over the red rim"
-              : "Your top targets the nearest rival";
+            : defend
+              ? "Middle pad to reflect the hit"
+              : at >= OPEN_RIM_MS
+                ? "Knock rivals over the red rim"
+                : "Tap when your TV lights turn on";
   function ability(slot: Slot) {
     const id = top.loadout[slot];
     const spent = slot === "ult" && !!top.ultAt;
@@ -549,12 +632,14 @@ function Pad({
         aria-label={slot + " · " + abilities[id].name}
         data-slot={slot}
         data-ready={enabled}
-        disabled={!available || !enabled}
+        data-defend={slot === "skill" && defend}
+        data-queued={queued?.slot === slot}
+        disabled={!available || !!queued || pressTime(top, slot, at) === null}
         onPointerDown={(e) => {
-          if (e.button === 0 && e.isPrimary) send(slot);
+          if (e.button === 0 && e.isPrimary) tap(slot);
         }}
         onClick={(e) => {
-          if (e.detail === 0) send(slot);
+          if (e.detail === 0) tap(slot);
         }}
       >
         <i
@@ -566,17 +651,19 @@ function Pad({
         <AbilityIcon name={id} />
         <b>{abilities[id].name}</b>
         <small>
-          {spent
-            ? casting
-              ? "Active"
-              : "Used"
-            : wait > 0
-              ? (Math.ceil(wait / 100) / 10).toFixed(1) + "s"
-              : enabled
-                ? "Ready"
-                : slot === "ult" && at + ULT_DELAY_MS > BATTLE_MS
-                  ? "Too late"
-                  : "Wait"}
+          {queued?.slot === slot
+            ? "Queued"
+            : spent
+              ? casting
+                ? "Active"
+                : "Used"
+              : wait > 0
+                ? (Math.ceil(wait / 100) / 10).toFixed(1) + "s"
+                : enabled
+                  ? "Ready"
+                  : slot === "ult" && at + ULT_DELAY_MS > BATTLE_MS
+                    ? "Too late"
+                    : "Wait"}
         </small>
       </button>
     );
@@ -588,7 +675,7 @@ function Pad({
         <b>P{mine + 1}</b>
         <strong>{launch ? "Your top" : ghost ? "Knocked out" : top.spin + "% spin"}</strong>
       </div>
-      <h2 className={css.call} aria-live="polite">
+      <h2 className={css.call} aria-live={title.startsWith("Target") ? "off" : "polite"}>
         {title}
       </h2>
       <button
@@ -615,12 +702,33 @@ function Pad({
       >
         {bowl}
       </button>
+      {((launch && !locked) || ghost) && (
+        <button
+          type="button"
+          className={css.quick}
+          disabled={!canAim}
+          onClick={() => send(ghost ? { x: 0, y: 0 } : directionalAim(-top.x, -top.y, 0.75))}
+        >
+          <b>{ghost ? "Pulse center" : "Quick launch"}</b>
+          <span>{!ghost ? "Center · 75% power" : canAim ? "Ready" : "Recharging"}</span>
+        </button>
+      )}
       {!launch && !out && <div className={css.skills}>{slots.map(ability)}</div>}
       <p className={css.hint} role="status">
         {error || (syncing ? "Syncing…" : hint)}
       </p>
     </section>
   );
+}
+
+// The shared room countdown paints at 250 ms, nearly half a counter window.
+// Only redraw the battle HUD on a faster cadence. The bowl uses its own RAF.
+function watchBattle(notify: () => void) {
+  const timer = window.setInterval(notify, 50);
+  return () => window.clearInterval(timer);
+}
+function idle() {
+  return () => {};
 }
 
 export function Arena({ phone }: { phone: boolean }) {
@@ -634,7 +742,12 @@ export function Arena({ phone }: { phone: boolean }) {
   );
   const events = live ? (feed ?? empty) : fixture;
   const mine = me?.playerId ? seats.indexOf(me.playerId) : -1;
-  const now = useServerClock((t) => (room.phase === "BATTLE" ? t : 0));
+  const now = useSyncExternalStore(
+    room.phase === "BATTLE" ? watchBattle : idle,
+    () =>
+      room.phase === "BATTLE" ? Math.floor((Date.now() + context.clockOffsetMs) / 50) * 50 : 0,
+    () => context.hydrationNow ?? room.phaseStartedAt,
+  );
   if (room.phase === "BUILD" && phone) return <Build seat={mine} />;
   const at =
     room.phase !== "BATTLE"

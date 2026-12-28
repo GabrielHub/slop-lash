@@ -9,7 +9,6 @@ import type { GameUi } from "@/room/game-ui";
 import { modeOf, useModeView, useRoom } from "@/room/context";
 import { useCue } from "@/room/effects";
 import { useMoment } from "@/room/moment/use-moment";
-import { GAME_POINT } from "../constants";
 import { champion, contactWindow, opposite, receiver } from "../rally";
 import { tutorial } from "../tutorial/entry";
 import { Controller, ControllerLobby } from "./controller";
@@ -72,6 +71,7 @@ function StageEffects() {
 
 export const slopserveUi: GameUi = {
   name: GAME_META.SLOPSERVE.name,
+  realtime: true,
   theme: GAME_META.SLOPSERVE.theme,
   tagline: GAME_META.SLOPSERVE.tagline,
   howTo: ["Tap on green or hold, aim and release", "Read the next lane", "Build Heat together"],
@@ -92,18 +92,6 @@ export const slopserveUi: GameUi = {
       return mode.kind === "SLOPSERVE" && mode.match.replayed ? null : "Replay point";
     return room.phase === "SERVE" ? "Auto-serve" : "Continue";
   },
-  titleCard: ({ room, mode }) =>
-    room.phase === "SERVE" &&
-    mode.kind === "SLOPSERVE" &&
-    mode.match.teams.every((team) => !team.points)
-      ? {
-          id: "opening",
-          kicker: "SlopServe",
-          title: `First to ${GAME_POINT}`,
-          tone: "teal",
-          hold: 0.65,
-        }
-      : null,
   needsInput: (view) => {
     const mode = modeOf(view, "SLOPSERVE");
     return (

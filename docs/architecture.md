@@ -169,6 +169,11 @@ unaffected. `HostExtras` adds game rows to the host section of the phone's ⋯
 sheet. SlopFight uses all three. Its 3D stage is the one `next/dynamic` import
 in its `GameUi`, so `/controller` never loads three.js.
 
+The three phone arcade games set `GameUi.realtime`. They cut directly to
+each active scene on the TV and phone so a transition cannot hide a timed
+input. The TV skips the opening and rematch title cards. The host dock
+starts hidden and wakes on pointer, keyboard or gamepad activity.
+
 The recap page renders the same stage, read-only, for a finished game, through
 `StaticRoomProvider`. Recaps are not `live`, so sounds, confetti, and narration
 stay quiet there. Dev fixtures (`src/dev/fixtures/`) render static room views
@@ -286,8 +291,11 @@ single aimed swing. The TV cue and phone haptic share the contact window.
 The phone keeps its motion listener across rallies with `controllerSceneKey`.
 Convex checks the room, phase generation, receiving player and contact time.
 The defending player can predict the next lane once per flight. Convex
-resolves the guess when the next swing lands. The screen animates the
-flight from the server clock. Sensor samples stay on the phone.
+resolves the guess when the next swing lands. Auto aim targets the other
+lane. Tapping a lane locks it and a drag steers one swing. From shot 12 a
+return needs perfect timing unless the defending player read that shot.
+The TV cue, phone ring, haptics and server deadline all follow
+`contactWindow`. Sensor samples stay on the phone.
 
 SlopSpin keeps ability choices private until setup ends and launch vectors
 private until the battle. The server and screens run the same fixed-step
@@ -296,14 +304,22 @@ simulation from those inputs and the server-timed moves in
 target. The server checks cooldowns and the remaining battle time before
 recording each input and updating its knockout prediction. The TV camera
 tracks Ult casts without pausing gameplay or shifting phone coordinates.
+A phone can hold one ability tap for the last 220 ms of its cooldown. The
+queued tap expires on a phase change or loss of focus. The battle HUD
+shows the same three slots as the phone and highlights available counters
+during an opposing ultimate's wind-up.
 
 SlopHaul splits the crew and scores from the moving rig. Each phone sends
 changes in cable direction and renews a held pull before it expires. The
 stage and phones replay `slophaul/play.rig` from the latest checkpoint in
 20 ms steps. Two active winches lift the load. The simulation checks the
 load's height for clearance and requires a grounded stop to score. The
-TV's suggested cable directions are advisory. When a delivery is
-projected, the server schedules a check,
+TV calls for active cables to release near the goal. After the first
+delivery it gives directions only when the crew stalls, bumps cargo or is
+running out of time. Sliding a thumb through the middle of the controls
+brakes the winch. Landing in the inner half of the target radius after a
+bump recovers the clean landing bonus. When a delivery is projected,
+the server schedules a check,
 replays the latest inputs and advances through the engine only if the load
 has settled. The phase deadline resolves any remaining load.
 

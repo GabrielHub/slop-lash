@@ -197,12 +197,50 @@
 }
 
 .pads {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: clamp(0.6rem, 3cqw, 1rem);
+  gap: 2.25rem;
+  touch-action: none;
   padding-bottom: 0.66rem;
   user-select: none;
   -webkit-touch-callout: none;
+}
+
+.pads::after {
+  content: "Ⅱ";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 80%;
+  border-radius: 1rem;
+  background: #081d2c;
+  color: #7991a4;
+  font: 1000 1.2rem/1 sans-serif;
+  pointer-events: none;
+}
+.pads[data-braked="true"]::after {
+  color: #97ffba;
+  box-shadow: inset 0 0 0 2px #97ffba;
+}
+
+.release {
+  position: absolute;
+  left: 50%;
+  bottom: 3%;
+  transform: translateX(-50%);
+  font-size: 1.1rem;
+  line-height: 1;
+  font-weight: 950;
+  background: #c9ff80;
+  color: var(--navy);
+  border-radius: 0.5rem;
+  padding: 0.4rem 0.8rem;
+  white-space: nowrap;
 }
 
 .pad {

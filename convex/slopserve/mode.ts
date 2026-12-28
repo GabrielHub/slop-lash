@@ -48,7 +48,7 @@ export const slopserveMode: GameMode = {
         swing: undefined,
         prediction: undefined,
       });
-      return { phase: "SERVE", seconds: 5 };
+      return { phase: "SERVE", seconds: 3.5 };
     }
     // If the server is away, auto-serve down the line. An unanswered return is a miss.
     const offset = swing
@@ -70,7 +70,7 @@ export const slopserveMode: GameMode = {
       const winners = next.teams[opposite(match.turn)];
       for (const id of winners.players)
         await ctx.db.patch("players", id, { score: winners.points });
-      return { phase: "POINT", seconds: 2.4, step: game.step };
+      return { phase: "POINT", seconds: 1.8, step: game.step };
     }
     const step = game.step + 1;
     return {

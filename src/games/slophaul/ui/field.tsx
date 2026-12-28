@@ -3,8 +3,8 @@ import { useRoom, usePlayers } from "@/room/context";
 import { haulAudio } from "@/games/core/arcade-audio";
 import { buzz, useReducedAfterMount, useStageFx } from "@/room/moment";
 import { HAUL_MS, MIN_PLAYERS, SETTLE_MS } from "../constants";
-import { guide } from "../guide";
-import { advanceRig, cables, CLEARANCE, course, type Point, type Rig } from "../rig";
+import { guide, shouldBrake } from "../guide";
+import { advanceRig, cables, CENTER_RATIO, CLEARANCE, course, type Point, type Rig } from "../rig";
 import { Cargo } from "./cargo";
 import { Dock } from "./dock";
 import css from "./haul.module.css";
@@ -77,6 +77,7 @@ const Winch = memo(function Winch({
   name,
   away,
   power,
+  direction,
   compact,
   mine,
   modeled,
@@ -86,6 +87,7 @@ const Winch = memo(function Winch({
   name: string;
   away: boolean;
   power: number;
+  direction: Point;
   compact: boolean;
   mine: boolean;
   modeled: boolean;
@@ -94,6 +96,7 @@ const Winch = memo(function Winch({
   const color = colors[index];
   const label = shortName(name);
   const side = Math.sign(x - 500);
+  const angle = (Math.atan2(direction.y, direction.x) * 180) / Math.PI + (power < 0 ? 180 : 0);
   const action = away ? "AWAY" : power > 0 ? "PULLING" : power < 0 ? "EASING" : "BRAKED";
   return (
     <>
@@ -174,7 +177,20 @@ const Winch = memo(function Winch({
           >
             {label}
           </text>
-          <text y="21" fontSize="20" fontWeight="950" fill={away ? "#ffd554" : color}>
+          {!!power && (
+            <path
+              d="M-11-3H1V-10L12 0 1 10V3H-11Z"
+              transform={`translate(-58 13) rotate(${angle})`}
+              fill={color}
+            />
+          )}
+          <text
+            x={power ? 12 : 0}
+            y="21"
+            fontSize="20"
+            fontWeight="950"
+            fill={away ? "#ffd554" : color}
+          >
             {index + 1} · {action}
           </text>
         </g>
@@ -187,7 +203,8 @@ const Goods = memo(Cargo);
 
 /** Start afresh at every authoritative checkpoint. Only the private copy
  * advances between messages, so both the TV and each phone keep coasting. */
-function usePlayback(snapshot: Rig, phone: boolean) {
+function usePlayback(snapshot: Rig, seat?: number) {
+  const phone = seat !== undefined;
   const {
     view: { room },
     clockOffsetMs,
@@ -197,6 +214,7 @@ function usePlayback(snapshot: Rig, phone: boolean) {
   const lastBump = useRef(snapshot.bumps);
   const lifted = useRef(false);
   const touching = useRef(false);
+  const braking = useRef(false);
   const reduced = useReducedAfterMount();
   const fx = useStageFx();
   const { phaseStartedAt, round, phase } = room;
@@ -236,6 +254,11 @@ function usePlayback(snapshot: Rig, phone: boolean) {
         }
       }
       const above = rig.height >= CLEARANCE;
+      if (phone && live) {
+        const release = shouldBrake(rig, round) && !!rig.power[seat];
+        if (release && !braking.current) buzz(95);
+        braking.current = release;
+      }
       if (live && above && !lifted.current) {
         if (phone) buzz([18, 36, 18]);
         else haulAudio.play("slack", { gain: 0.65, pan: rig.x / 500 - 1, jitter: 1.2 });
@@ -254,7 +277,7 @@ function usePlayback(snapshot: Rig, phone: boolean) {
     }
     update();
     return () => cancelAnimationFrame(handle);
-  }, [snapshot, clockOffsetMs, live, phone, fx, phaseStartedAt, phase, round, reduced]);
+  }, [snapshot, clockOffsetMs, live, phone, seat, fx, phaseStartedAt, phase, round, reduced]);
   return phase === "HAUL" ? frame : snapshot;
 }
 
@@ -316,12 +339,12 @@ export function Field({
   snapshot,
   seat,
   ids,
-  showHints = false,
+  remaining = HAUL_MS / 1000,
 }: {
   snapshot: Rig;
   seat?: number;
   ids: readonly string[];
-  showHints?: boolean;
+  remaining?: number;
 }) {
   const {
     view: { room },
@@ -334,25 +357,28 @@ export function Field({
     !compact &&
     crew.length > MIN_PLAYERS &&
     crew.some((player) => player && !player.online && player.id !== room.hostPlayerId);
-  const rig = usePlayback(snapshot, compact);
+  const rig = usePlayback(snapshot, seat);
   const { radius, target } = course(round);
   const close = Math.hypot(target.x - rig.x, target.y - rig.y) <= radius;
   const anchors = mounts(ids.length);
   const { canvas, loaded } = useHarbor(rig, round, ids.length, seat);
-  const bump = rig.at - rig.lastBump;
-  const heading = compact
-    ? []
-    : guide(
-        rig,
-        round,
-        crew.map((p) => !!p?.online),
-      );
+  const bump = Math.max(rig.at, HAUL_MS - remaining * 1000) - rig.lastBump;
+  const stalled = remaining <= HAUL_MS / 1000 - 8 && Math.hypot(rig.vx, rig.vy) < 45;
+  const help = round === 1 || remaining <= 5 || stalled || (rig.bumps && bump < 2200);
+  const calls =
+    compact || !help
+      ? []
+      : guide(
+          rig,
+          round,
+          crew.map((p) => !!p?.online),
+        );
   const hoisted = rig.height >= CLEARANCE;
   const slack = rig.power.filter(Boolean).length < 2;
-  const brake = !heading.length;
+  const brake = shouldBrake(rig, round);
+  const active = rig.power.flatMap((p, i) => (p ? [i + 1] : []));
   // Keep landing timing visible while the crew works out its own route.
   // On the practice load, reversing both opposite lines is equivalent.
-  const calls = showHints || rig.bumps ? heading : [];
   const options =
     round === 1 &&
     calls.length === 2 &&
@@ -369,7 +395,9 @@ export function Field({
     : rig.settled
       ? "Touchdown"
       : brake
-        ? "Release to land!"
+        ? active.length
+          ? `Release  ${active.join(" + ")}!`
+          : "All clear · Landing"
         : bump < 640
           ? "Bump!"
           : canRemoveAway
@@ -398,6 +426,16 @@ export function Field({
         {!loaded && (
           <>
             <Dock round={round} compact={compact} />
+            {rig.bumps > 0 && (
+              <circle
+                cx={target.x}
+                cy={target.y}
+                r={radius * CENTER_RATIO}
+                fill="none"
+                stroke="#ffda42"
+                strokeWidth="8"
+              />
+            )}
             {anchors.map((anchor, i) => (
               <Cable
                 key={i}
@@ -420,6 +458,7 @@ export function Field({
             name={crew[i]?.name ?? "Away"}
             away={!crew[i]?.online}
             power={rig.power[i] ?? 0}
+            direction={cables(ids.length)[i]}
             compact={compact}
             mine={seat === i}
           />
@@ -464,6 +503,25 @@ export function Field({
                 opacity={1 - bump / 300}
               />
             )}
+          </g>
+        )}
+        {!compact && rig.bumps > 0 && (
+          <g transform="translate(507 -63)">
+            <rect
+              x="-107"
+              y="-23"
+              width="214"
+              height="46"
+              rx="12"
+              fill={ink}
+              stroke="#ffda42"
+              strokeWidth="3"
+            />
+            <circle cx="-78" r="12" stroke="#ffda42" fill="none" strokeWidth="4" />
+            <circle cx="-78" r="4" fill="#ffda42" />
+            <text x="17" y="9" fill="#ffda42" fontSize="26" fontWeight="950">
+              Center +50
+            </text>
           </g>
         )}
         {!compact && (
@@ -514,6 +572,11 @@ export function Field({
           </g>
         )}
       </svg>
+      {compact && brake && (
+        <strong className={css.release}>
+          {rig.power[seat] ? "Let go!" : active.length ? "Stay off" : "Landing…"}
+        </strong>
+      )}
     </div>
   );
 }

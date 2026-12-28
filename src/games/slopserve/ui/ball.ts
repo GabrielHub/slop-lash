@@ -207,7 +207,7 @@ export function matchBall(scene: T.Scene, shadow: T.Texture, spots: T.Vector3[])
     target.material.color.copy(open ? yellow : white);
     target.position.copy(end);
     target.lookAt(0, 10.6, 22);
-    target.scale.setScalar((1 + 1.7 * (1 - progress)) * (1 - 0.018 * end.z));
+    target.scale.setScalar((1 + 1.7 * (1 - Math.min(1, progress / opensAt))) * (1 - 0.018 * end.z));
     target.renderOrder = 9;
     trail.mesh.visible = flying && !reduced && progress < 1;
     if (trail.mesh.visible) trail.draw(position, progress, smash, read);
