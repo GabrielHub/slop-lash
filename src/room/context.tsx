@@ -39,6 +39,8 @@ export interface RoomContextValue {
   capability: string | null;
   /** How far the server clock is ahead of this device's. */
   clockOffsetMs: number;
+  /** A static scene's exact initial instant, shared by SSR and hydration. */
+  hydrationNow?: number;
   /** A room in progress: sounds, confetti, and narration play. Recaps are not live. */
   live: boolean;
   run: RoomRunner;
@@ -125,11 +127,11 @@ export function readHydrationClock(): number {
 
 /** React only repaints when the selected value (e.g. a whole second) changes. */
 export function useServerClock<T extends number | string | boolean>(select: (now: number) => T): T {
-  const { clockOffsetMs } = useRoom();
+  const { clockOffsetMs, hydrationNow } = useRoom();
   return useSyncExternalStore(
     subscribeClock,
     () => select(clockNow + clockOffsetMs),
-    () => select(readHydrationClock() + clockOffsetMs),
+    () => select(hydrationNow ?? readHydrationClock() + clockOffsetMs),
   );
 }
 
@@ -184,13 +186,14 @@ export function StaticRoomProvider({
   view,
   capability = null,
   clockOffsetMs = 0,
+  hydrationNow,
   live = false,
   run = readOnly,
   children,
 }: Partial<Omit<RoomContextValue, "view">> & { view: RoomView; children: ReactNode }) {
   const value = useMemo(
-    () => ({ view, capability, clockOffsetMs, live, run }),
-    [view, capability, clockOffsetMs, live, run],
+    () => ({ view, capability, clockOffsetMs, hydrationNow, live, run }),
+    [view, capability, clockOffsetMs, hydrationNow, live, run],
   );
   return <RoomContext.Provider value={value}>{children}</RoomContext.Provider>;
 }

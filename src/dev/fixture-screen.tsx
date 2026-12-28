@@ -66,9 +66,8 @@ function typing(target: EventTarget | null) {
  * already over, which keeps screenshots stable.
  */
 export function FixtureScreen({ id, layout }: { id: string; layout: FixtureLayout }) {
-  // The fixture clock reads FIXTURE_NOW at mount and runs on from there. While
-  // hydrating, offset from the hydration clock, so the server render and
-  // hydration both read exactly FIXTURE_NOW.
+  // The ticking clock starts at mount. The server may cross a second while
+  // rendering the room, so give every hydrating countdown a fixed snapshot.
   const hydrated = useHydrated();
   const [clockOffsetMs] = useState(
     () => FIXTURE_NOW - (hydrated ? Date.now() : readHydrationClock()),
@@ -188,6 +187,7 @@ export function FixtureScreen({ id, layout }: { id: string; layout: FixtureLayou
         view={shown.view}
         capability="fixture"
         clockOffsetMs={clockOffsetMs}
+        hydrationNow={FIXTURE_NOW}
         // The recap layout is the shareable results page, which is never live.
         live={layout !== "recap"}
         run={logOnly}
