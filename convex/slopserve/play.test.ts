@@ -107,6 +107,30 @@ test("only the off-ball partner can predict, privately and once, before a return
   expect((await read()).match.teams[0].heat).toBe(3);
 });
 
+test.each([
+  { guests: ["Alex", "Bo", "Cam"], hitter: 3, bonus: true },
+  { guests: ["Alex", "Bo"], hitter: 2, bonus: false },
+])(
+  "a locked read only counts if its defender stays on defense ($guests)",
+  async ({ guests, hitter, bonus }) => {
+    const { t, host, seats, read, swing } = await start(guests);
+    vi.setSystemTime((await read()).room.phaseStartedAt + OPENING_MS);
+    await swing(0, 1);
+    const { players, room, match } = await read();
+    await t.mutation(api.slopserve.play.read, {
+      capability: seats[2],
+      gameId: room.id,
+      phaseGeneration: room.phaseGeneration,
+      aim: 0,
+    });
+    // Losing Alex leaves Bo defending in doubles but moves Bo across the net in 2v1.
+    await t.mutation(api.rooms.kick, { capability: host.capability, playerId: players[1].id });
+    vi.setSystemTime(room.phaseStartedAt + match.flightMs);
+    await swing(hitter, 0);
+    expect((await read()).match.read).toBe(bonus);
+  },
+);
+
 test("the host can replay an interrupted rally only once per point", async () => {
   const { t, host, read, expire } = await start(["Alex"]);
   const replay = async () =>

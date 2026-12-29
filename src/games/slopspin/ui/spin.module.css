@@ -106,6 +106,25 @@
 .stage[data-film="true"] .headline .call {
   font-size: clamp(2.3rem, 5.6cqw, 9svh);
 }
+.stage[data-film="true"] .headline[data-multiple="true"] {
+  display: flex;
+  gap: 1cqw;
+  width: 51%;
+  padding-inline: 1cqw;
+  background: linear-gradient(90deg, transparent, #02091ce6 8% 92%, transparent);
+  transform: none;
+}
+.headline[data-multiple="true"] > div {
+  flex: 1;
+  min-width: 0;
+  container-type: inline-size;
+}
+.stage .headline[data-multiple="true"] .call {
+  font-size: min(22cqw, 7svh);
+}
+.headline[data-multiple="true"] .label {
+  font-size: min(14cqw, 3.4svh);
+}
 .stage[data-film="true"] .racer:not([data-defend="true"]) {
   opacity: 0.83;
 }
@@ -798,6 +817,9 @@
 }
 
 @container (max-width: 56rem) {
+  .stage[data-film="true"] .headline {
+    bottom: 2%;
+  }
   .track {
     grid-template-columns: 27% 1fr 27%;
     bottom: max(3%, 5rem);
@@ -820,9 +842,13 @@
   .racer[data-seat="1"] {
     margin-right: 0;
   }
-  .headline {
+  .headline,
+  .stage[data-film="true"] .headline {
     bottom: 25%;
     max-width: 95%;
+  }
+  .stage[data-film="true"] .headline[data-multiple="true"] {
+    width: 95%;
   }
   .clock {
     top: 0;

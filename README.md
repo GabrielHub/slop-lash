@@ -41,7 +41,8 @@ interrupted rally once per point.
 
 In **SlopSpin**, choose a Basic, Skill and Ult for the five-round match.
 Lock in your picks before setup ends or get Rush, Counter and Comet. Swipe
-farther for more spin at launch. The physics simulation handles movement.
+farther for more spin at launch, or tap **Quick launch** to aim at the
+center with 75% power. The physics simulation handles movement.
 
 | Button | First choice                     | Second choice                               |
 | ------ | -------------------------------- | ------------------------------------------- |
@@ -53,17 +54,21 @@ The three lights under your name match the phone buttons. An Ult charges
 for six seconds and fires once per round. The TV follows the cast while
 the phones keep the whole arena in view. Knocked out with at least two
 rivals left? Drag to aim a Ghost Pulse and release to plant it. It
-pushes nearby tops without dealing damage. A missed launch sits out the
-round. The rim opens in the last five seconds. The last top spinning or
-the highest spin at the bell wins. Tied leaders share the point.
+pushes nearby tops without dealing damage. **Pulse center** aims it for you.
+If you miss the launch, you sit out the round. The rim opens in the last
+seven seconds. The last top spinning or the highest spin at the bell wins.
+Tied leaders share the point.
 
-In **SlopHaul**, each player controls one cable. Hold Pull or Ease out
-to move along its arrow. Two active winches lift the load over bumpers.
-Watch the shadow and landing marker, then release together to brake and
-lower the cargo. Keep it on the green pad for 0.8 seconds. The TV suggests
-directions on the first load. On later loads, hints return after a bump
-or eight seconds. Each load has a 30-second limit and earns the crew 100
-points, plus five per full second left and 50 more for avoiding collisions.
+In **SlopHaul**, each player controls one cable. Hold **Pull** or **Ease out**
+to move along its arrow. Slide across the controls to reverse, or pause
+in the middle to brake. Two active winches lift the load over bumpers.
+Watch the shadow and landing marker, then release together. The cargo
+must settle on the green pad for 0.62 seconds. The TV suggests directions
+on the first load. On later loads, hints return after a bump, when the
+crew stalls after eight seconds, or in the final five seconds. Each load
+has a 30-second limit. A delivery earns 100 points plus five per full
+second left. Avoid bumps or land in the inner half of the pad to earn
+another 50 points.
 
 ### Free Play
 

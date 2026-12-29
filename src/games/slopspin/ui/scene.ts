@@ -140,9 +140,12 @@ function direct(
   const wide = (3360 - follow.zoom * 495 - kick * 76) * fit;
   // Keep charging rivals and nearby defenders visible between the corner
   // pads. They can still act while an ultimate is winding up.
-  const tight = Math.min(wide, (1670 - advance * 305 + spread * 3.2) * fit);
+  // Rise above a cluster of casters so the near rotors don't hide the far ones.
+  const overlap = Math.min(1, total - focus);
+  const tight = Math.min(wide, (1670 - advance * 305 + spread * 3.2 + overlap * 260) * fit);
   const distance = wide + (tight - wide) * focus;
-  const elevation = 0.59 + 0.052 * Math.cos(now * 0.00068) - focus * 0.12 + kick * 0.012;
+  const elevation =
+    0.59 + 0.052 * Math.cos(now * 0.00068) - focus * 0.12 + overlap * 0.23 + kick * 0.012;
   const yaw = 0.105 * Math.sin(now * 0.00058) * (1 - focus) + (advance - 0.5) * 0.81 * focus;
   const boom = distance * Math.cos(elevation);
   const px = x * focus + follow.x * 0.33 * (1 - focus);
@@ -342,6 +345,12 @@ export function createArena(canvas: HTMLCanvasElement, phone: boolean, victor?: 
       } else if (camera instanceof PerspectiveCamera) {
         look.uniforms.closeup.value = direct(camera, state, t, look.contacts, follow, !!staging);
       }
+      // The lights and ribbons add together. Share their brightness during
+      // overlapping casts, after the camera has read the original weights.
+      const light = look.contacts.reduce((sum, contact) => sum + contact.w, 0);
+      const gain = 1 / Math.sqrt(Math.max(1, light));
+      for (const contact of look.contacts) contact.w *= gain;
+      effects.mesh.material.opacity = gain;
       effects.draw(state, elapsed, staging, seat, aim, reduced);
       if (look.mirror) {
         // The slope is shallow, so use a local horizontal mirror under

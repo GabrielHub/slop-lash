@@ -230,6 +230,8 @@ function HypeBursts({ fight, conductor, fightInput }: {
   useEffect(() => {
     const previous = lastHype.current;
     lastHype.current = hype;
+    // A TV joining mid-fight must not celebrate taps from before it connected.
+    if (!hype || !previous) return;
     for (const side of ["A", "B"] as const) {
       const delta = hype[side] - previous[side];
       if (delta <= 0) continue;

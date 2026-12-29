@@ -8,18 +8,20 @@ export type NarratorStatus = "off" | "blocked" | "ready" | "generating" | "speak
 /** What a game's narrator is doing, from its audio, its playback and its requests. */
 export function narratorStatus({
   enabled,
+  muted,
   audioStatus,
   speaking,
   generating,
   error,
 }: {
   enabled: boolean;
+  muted: boolean;
   audioStatus: AudioStatus;
   speaking: boolean;
   generating: boolean;
   error: string | null;
 }): NarratorStatus {
-  if (!enabled) return "off";
+  if (!enabled || muted) return "off";
   if (audioStatus === "error" || audioStatus === "unsupported") return "error";
   if (audioStatus !== "ready") return "blocked";
   if (speaking) return "speaking";

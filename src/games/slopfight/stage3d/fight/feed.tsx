@@ -131,13 +131,13 @@ export function useFightFeed(): FightFeed | null {
 export function useFightHype(fight: FightRow) {
   const provided = useContext(FeedContext);
   const room = useOptionalRoom();
+  const subscribe = !provided && room && canSubscribe(room) && room.view.room.phase === "FIGHT";
   const crowd = useQuery(
     api.slopfight.stage.hype,
-    !provided && room && canSubscribe(room) && room.view.room.phase === "FIGHT"
-      ? { roomCode: room.view.room.code }
-      : "skip",
+    subscribe ? { roomCode: room.view.room.code } : "skip",
   );
-  return crowd?.fightId === fight.id ? crowd.hype : fight.hype;
+  if (!subscribe) return fight.hype;
+  return crowd?.fightId === fight.id ? crowd.hype : undefined;
 }
 
 /** Both champions of a fight: frozen sheets when the row has them, else the fighters' current ones. */

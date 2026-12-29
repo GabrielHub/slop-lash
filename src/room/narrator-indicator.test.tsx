@@ -13,6 +13,7 @@ const LABELS = {
 describe("narratorStatus", () => {
   const idle = {
     enabled: true,
+    muted: false,
     audioStatus: "ready",
     speaking: false,
     generating: false,
@@ -22,6 +23,8 @@ describe("narratorStatus", () => {
   test.each<[NarratorStatus, Partial<Parameters<typeof narratorStatus>[0]>]>([
     ["ready", {}],
     ["off", { enabled: false, audioStatus: "error", speaking: true }],
+    ["off", { muted: true, audioStatus: "idle" }],
+    ["off", { muted: true, generating: true }],
     ["error", { audioStatus: "unsupported", speaking: true }],
     ["error", { audioStatus: "error" }],
     ["blocked", { audioStatus: "idle", speaking: true }],

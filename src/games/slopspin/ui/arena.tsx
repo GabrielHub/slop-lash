@@ -113,15 +113,21 @@ export function Bowl({
       parent.replaceChildren(canvas);
       renderer.current = flatArena(canvas);
     }
-    void import("./scene")
-      .then(({ createArena }) => {
-        if (disposed) return;
-        const canvas = document.createElement("canvas");
-        parent.replaceChildren(canvas);
-        renderer.current = createArena(canvas, phone, victor);
-        canvas.addEventListener("webglcontextlost", fallback, { once: true });
-      })
-      .catch(fallback);
+    // Phones first load the 3D chunk during the timed launch. Keep the pad
+    // playable while it downloads, with the same coordinates and active aim.
+    if (phone || !window.WebGL2RenderingContext) fallback();
+    if (window.WebGL2RenderingContext) {
+      void import("./scene")
+        .then(({ createArena }) => {
+          if (disposed) return;
+          const canvas = document.createElement("canvas");
+          parent.replaceChildren(canvas);
+          renderer.current?.dispose();
+          renderer.current = createArena(canvas, phone, victor);
+          canvas.addEventListener("webglcontextlost", fallback, { once: true });
+        })
+        .catch(fallback);
+    }
     return () => {
       disposed = true;
       renderer.current?.dispose();
@@ -291,20 +297,19 @@ function Stage({ events, state, at }: { events: Input[]; state: Battle; at: numb
   const staging = room.phase !== "BATTLE";
   const open = !staging && at >= OPEN_RIM_MS;
   const { remaining, untimed } = usePhaseCountdown();
-  const cast = state.impacts.findLast(
+  // Keep simultaneous casts in seat order. Each fuse belongs to its own
+  // player and disappears immediately if the cast is interrupted.
+  const casts = state.over
+    ? []
+    : state.tops.flatMap((top, seat) =>
+        top.spin && top.ultAt && at - top.ultAt < ULT_DELAY_MS + 490 ? [seat] : [],
+      );
+  const cue = state.impacts.findLast(
     (e) =>
-      (e.kind === "vortex" || e.kind === "comet") &&
-      state.tops[e.seat].spin > 0 &&
-      at - e.at < ULT_DELAY_MS + 490,
+      (e.kind === "out" && at - e.at < 950) ||
+      (e.kind === "counter" && at - e.at < 700) ||
+      (e.kind === "shove" && at - e.at < 750),
   );
-  const cue =
-    cast ??
-    state.impacts.findLast(
-      (e) =>
-        (e.kind === "out" && at - e.at < 950) ||
-        (e.kind === "counter" && at - e.at < 700) ||
-        (e.kind === "shove" && at - e.at < 750),
-    );
   const caster = cue && players.find((p) => p.id === seats[cue.seat]);
   const call = building
     ? "Choose on your phone"
@@ -314,46 +319,53 @@ function Stage({ events, state, at }: { events: Input[]; state: Battle; at: numb
         ? at >= BATTLE_MS
           ? "Time!"
           : "Knockout!"
-        : cast
-          ? cast.kind
-          : cue?.kind === "out"
-            ? "Knocked out!"
-            : cue?.kind === "shove"
-              ? "Ghost hit!"
-              : cue
-                ? "Counter!"
-                : at < 800
-                  ? "Go!"
-                  : at >= ULT_READY_MS && at < ULT_READY_MS + 850
-                    ? "Ults ready"
-                    : open
-                      ? "Rim open!"
-                      : at >= OPEN_RIM_MS - 3000
-                        ? "Rim opens in " + Math.ceil((OPEN_RIM_MS - at) / 1000)
-                        : "";
+        : cue?.kind === "out"
+          ? "Knocked out!"
+          : cue?.kind === "shove"
+            ? "Ghost hit!"
+            : cue
+              ? "Counter!"
+              : at < 800
+                ? "Go!"
+                : at >= ULT_READY_MS && at < ULT_READY_MS + 850
+                  ? "Ults ready"
+                  : open
+                    ? "Rim open!"
+                    : at >= OPEN_RIM_MS - 3000
+                      ? "Rim opens in " + Math.ceil((OPEN_RIM_MS - at) / 1000)
+                      : "";
   return (
-    <section className={css.stage} data-film={!!cast && !state.over}>
+    <section className={css.stage} data-film={casts.length > 0}>
       <Bowl events={events} seat={-1} aim={aim} />
       <div className={css.clock} data-host={!!me?.isHost}>
         <span>{building ? "Build" : `Round ${room.round}/${room.totalRounds}`}</span>
         {!untimed && <strong data-urgent={remaining <= 5}>{remaining}</strong>}
       </div>
-      {call && (
-        <div
-          key={cue?.at ?? call}
-          className={css.headline}
-          style={{ color: cue ? COLORS[cue.seat] : undefined }}
-        >
-          {caster && !state.over && <span className={css.label}>{caster.name}</span>}
-          <h2 className={css.call} data-danger={open && !cue}>
-            {call}
-          </h2>
-          {cast && !state.over && (
-            <div className={css.fuse}>
-              <i style={{ width: Math.min(100, (100 * (at - cast.at)) / ULT_DELAY_MS) + "%" }} />
-            </div>
-          )}
+      {casts.length > 0 ? (
+        <div className={css.headline} data-multiple={casts.length > 1}>
+          {casts.map((seat) => {
+            const { ultAt, loadout } = state.tops[seat];
+            const progress = Math.min(1, (at - ultAt) / ULT_DELAY_MS);
+            return (
+              <div key={seat} style={{ color: COLORS[seat] }}>
+                <span className={css.label}>{players.find((p) => p.id === seats[seat])?.name}</span>
+                <h2 className={css.call}>{abilities[loadout.ult].name}</h2>
+                <div className={css.fuse}>
+                  <i style={{ width: progress * 100 + "%" }} />
+                </div>
+              </div>
+            );
+          })}
         </div>
+      ) : (
+        call && (
+          <div className={css.headline} style={{ color: cue ? COLORS[cue.seat] : undefined }}>
+            {caster && !state.over && <span className={css.label}>{caster.name}</span>}
+            <h2 className={css.call} data-danger={open && !cue}>
+              {call}
+            </h2>
+          </div>
+        )
       )}
       <div className={css.track}>
         {players.map((p, idx) => {
@@ -526,6 +538,9 @@ function Pad({
     aim.current = null;
     setPower(0);
   }
+  function cancelDrag(event: PointerEvent<HTMLButtonElement>) {
+    if (origin.current?.id === event.pointerId) reset();
+  }
   function drag(e: PointerEvent<HTMLButtonElement>, release: boolean) {
     const start = origin.current;
     if (!start || start.id !== e.pointerId) return;
@@ -693,8 +708,8 @@ function Pad({
         }}
         onPointerMove={(e) => drag(e, false)}
         onPointerUp={(e) => drag(e, true)}
-        onPointerCancel={reset}
-        onLostPointerCapture={reset}
+        onPointerCancel={cancelDrag}
+        onLostPointerCapture={cancelDrag}
         onClick={(e) => {
           if (e.detail === 0) send(launch ? directionalAim(-top.x, -top.y) : { x: 0, y: 0 });
         }}

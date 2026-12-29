@@ -309,7 +309,14 @@ export function useSlopfightNarrator(
     player.prefetch(prefetch);
   }, [player, lines, prefetch, ready]);
 
-  const status = narratorStatus({ enabled, audioStatus, speaking, generating: busy > 0, error });
+  const status = narratorStatus({
+    enabled,
+    muted,
+    audioStatus,
+    speaking,
+    generating: busy > 0,
+    error,
+  });
 
   return { status, error };
 }

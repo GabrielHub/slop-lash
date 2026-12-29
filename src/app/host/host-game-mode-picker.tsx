@@ -28,7 +28,7 @@ export function HostGamePicker({
       <legend className="mb-3">
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-ink">Pick a game</h1>
       </legend>
-      <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-3">
+      <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
         {GAME_TYPES.map((id) => {
           const option = GAME_META[id];
           const selected = gameType === id;
@@ -44,7 +44,7 @@ export function HostGamePicker({
               key={id}
               data-game={option.theme}
               style={style}
-              className={`relative flex min-h-[4.5rem] cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-1.5 text-left transition-[border-color,box-shadow] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-(--card-accent)/60 sm:flex-col sm:items-start sm:gap-1 sm:px-4 sm:py-3 sm:last:odd:col-span-2 sm:last:odd:flex-row sm:last:odd:items-center ${
+              className={`relative grid min-h-16 cursor-pointer grid-cols-[auto_1fr_auto] content-center items-center gap-x-3 rounded-2xl border-2 px-3 py-1.5 text-left transition-[border-color,box-shadow] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-(--card-accent)/60 sm:flex sm:flex-col sm:items-start sm:gap-1 sm:px-4 sm:py-3 sm:last:odd:col-span-2 sm:last:odd:flex-row sm:last:odd:items-center sm:last:odd:pr-14 ${
                 selected
                   ? "border-(--card-accent) shadow-[0_0_32px_-10px_var(--card-accent)]"
                   : "border-edge hover:border-edge-strong"
@@ -63,7 +63,7 @@ export function HostGamePicker({
                 className="sr-only"
               />
               <span
-                className={`order-first grid size-5 shrink-0 place-items-center rounded-full border-2 sm:absolute sm:top-3.5 sm:right-3.5 ${
+                className={`row-span-2 grid size-5 shrink-0 place-items-center rounded-full border-2 sm:absolute sm:top-3.5 sm:right-3.5 ${
                   selected ? "border-(--card-accent) bg-(--card-accent)" : "border-edge-strong"
                 }`}
                 aria-hidden="true"
@@ -82,7 +82,7 @@ export function HostGamePicker({
                   )}
                 </AnimatePresence>
               </span>
-              <span className="min-w-0 flex-1 sm:flex-none sm:pr-6">
+              <span className="contents sm:block sm:grow sm:pr-6">
                 <span
                   className={`block font-display text-lg sm:text-xl font-bold leading-tight ${
                     selected ? "text-(--card-accent)" : "text-ink"
@@ -90,11 +90,11 @@ export function HostGamePicker({
                 >
                   {option.name}
                 </span>
-                <span className="mt-0.5 block text-sm leading-snug text-ink-dim">
+                <span className="col-span-2 mt-0.5 block text-sm leading-snug text-ink-dim">
                   {option.tagline}
                 </span>
               </span>
-              <span className="shrink-0 text-sm tabular-nums text-ink-dim/80 sm:mt-auto sm:pt-1">
+              <span className="col-start-3 row-start-1 shrink-0 text-sm tabular-nums text-ink-dim/80 sm:pt-1">
                 {playerRangeLabel(option)}
               </span>
             </motion.label>

@@ -113,7 +113,7 @@ function useNarrator(capability: string | null, enabled: boolean, canSpeak: bool
     [ready, muted, canSpeak, capability, queue],
   );
 
-  const status = narratorStatus({ enabled, audioStatus, speaking, generating, error });
+  const status = narratorStatus({ enabled, muted, audioStatus, speaking, generating, error });
 
   return { narrate, ready: ready && canSpeak, status, error };
 }

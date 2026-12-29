@@ -26,7 +26,14 @@ const events: Input[] = [
 ];
 const alternate: Loadout = { basic: "hook", skill: "burst", ult: "vortex" };
 
-function fixture(phase: string, label: string, count = 4, elapsed = 0, suffix = ""): Fixture {
+function fixture(
+  phase: string,
+  label: string,
+  count = 4,
+  elapsed = 0,
+  suffix = "",
+  moves = events,
+): Fixture {
   const lobby = phase === "LOBBY";
   const final = phase === "FINAL";
   const result = phase === "RESULT" || final;
@@ -66,7 +73,7 @@ function fixture(phase: string, label: string, count = 4, elapsed = 0, suffix = 
         ready: players.map((_, i) => visible || i === 1),
         loadouts: players.map((_, i) => (i % 2 ? alternate : DEFAULT_LOADOUT)),
         launches: players.map((_, i) => (visible ? launches[i] : null)),
-        events: phase === "BATTLE" ? events.filter((event) => event.seat < count) : [],
+        events: phase === "BATTLE" ? moves.filter((event) => event.seat < count) : [],
         spin: result ? [38, 0, 16, 0] : [],
         winners: result ? [0] : [],
       },
@@ -81,6 +88,10 @@ export const slopspinFixtures = [
   fixture("BATTLE", "Four-way clash", 4, 700),
   fixture("BATTLE", "Vortex cinematic", 4, ULT_READY_MS + 500, "-vortex"),
   fixture("BATTLE", "Comet cinematic", 4, ULT_READY_MS + 3000, "-comet"),
+  fixture("BATTLE", "Overlapping ultimates", 4, ULT_READY_MS - 500, "-ults", [
+    ...events.filter((event) => event.move !== "ult"),
+    ...launches.map((_, seat) => ({ seat, at: ULT_READY_MS + seat * 100, move: "ult" as const })),
+  ]),
   fixture("BATTLE", "Duel with open rim", 2, 15000),
   fixture("RESULT", "Round winner"),
   fixture("FINAL", "Match standings"),

@@ -124,6 +124,12 @@ function SwingPad({
   const shot = serving ? "Serve" : hot ? "Smash" : "Swing";
   const teamRead = match.read && match.teams[match.turn].players.some((id) => id === me?.playerId);
 
+  function releaseHold(event: React.PointerEvent<HTMLButtonElement>) {
+    if (hold?.id !== event.pointerId) return;
+    setHold(null);
+    onSteer(null);
+  }
+
   useLayoutEffect(() => {
     if (!mine || !flying) return;
     const elapsed = Date.now() + clockOffsetMs - phaseStartedAt;
@@ -172,13 +178,11 @@ function SwingPad({
       }}
       onPointerUp={(event) => {
         if (hold?.id !== event.pointerId) return;
-        setHold(null);
+        releaseHold(event);
         onSwing(direction(event.clientX - hold.x, hold.lane) ?? aim);
       }}
-      onLostPointerCapture={() => {
-        setHold(null);
-        onSteer(null);
-      }}
+      onPointerCancel={releaseHold}
+      onLostPointerCapture={releaseHold}
       onClick={(event) => {
         if (event.detail === 0) onSwing();
       }}

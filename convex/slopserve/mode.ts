@@ -6,6 +6,7 @@ import { MAX_PLAYERS, MIN_PLAYERS } from "../../src/games/slopserve/constants";
 import {
   champion,
   contactWindow,
+  defender,
   newMatch,
   nextServe,
   opposite,
@@ -82,7 +83,7 @@ export const slopserveMode: GameMode = {
 
   async onPlayerRemoved(ctx, game, player) {
     if (game.status !== "PLAYING") return;
-    const { _id, match } = await court(ctx, game._id);
+    const { _id, match, prediction } = await court(ctx, game._id);
     const side = match.teams.find((team) => team.players.includes(player._id));
     if (!side) return;
     side.players = side.players.filter((id) => id !== player._id);
@@ -93,6 +94,9 @@ export const slopserveMode: GameMode = {
       side.players.push(moved);
       await ctx.db.patch("players", moved, { score: side.points });
     }
-    await ctx.db.patch("slopServeMatches", _id, { match, prediction: undefined });
+    await ctx.db.patch("slopServeMatches", _id, {
+      match,
+      prediction: prediction?.player === defender(match) ? prediction : undefined,
+    });
   },
 };
