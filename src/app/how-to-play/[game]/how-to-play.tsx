@@ -8,7 +8,7 @@ import type { GameType } from "@/games/core/types";
 import { resetAmbient, setAmbient } from "@/lib/ambient-events";
 import { activateAudio } from "@/lib/sounds";
 import { TutorialLiveContext } from "@/tutorial/live";
-import { TutorialPlayer, type PlayerControl } from "@/tutorial/player";
+import { CaptionBelow, TutorialPlayer, type PlayerControl } from "@/tutorial/player";
 import { loadTutorial } from "@/tutorial/registry";
 import { chaptersOf } from "@/tutorial/timeline";
 import { livePreview } from "./live-preview";
@@ -127,7 +127,7 @@ export function HowToPlay({
           name={meta.name}
           start={{ kind: "free", autoplay: false, from: frozenAt ?? 0 }}
           sound
-          captions={captions}
+          captions={false}
           onProgress={(t, playing) => setState({ t, playing })}
           onEnd={() => setEnded(true)}
           control={(control) => {
@@ -181,75 +181,83 @@ export function HowToPlay({
           )}
 
           <div
-            data-tutorial-controls
-            className={`absolute inset-x-0 bottom-0 z-50 bg-gradient-to-t from-canvas/90 to-transparent px-4 pb-3 pt-10 transition-opacity duration-300 sm:px-6 ${
-              showControls ? "opacity-100" : "pointer-events-none opacity-0"
+            className={`pointer-events-none absolute inset-x-0 bottom-0 z-40 ${
+              showControls ? "bg-gradient-to-t from-canvas/90 to-transparent" : ""
             }`}
           >
-            <div className="relative mb-2 h-6">
-              <input
-                type="range"
-                min={0}
-                max={duration}
-                step={0.01}
-                value={state.t}
-                onChange={(event) => seek(Number(event.target.value))}
-                aria-label="Seek"
-                className="absolute inset-0 w-full cursor-pointer accent-(--punch)"
-              />
-              {chapters.map((chapter) => (
-                <span
-                  key={chapter.title}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-0 h-6 w-[2px] bg-ink/40"
-                  style={{ left: `${(chapter.start / duration) * 100}%` }}
+            {started && captions && <CaptionBelow aboveControls />}
+            <div
+              data-tutorial-controls
+              inert={!showControls}
+              className={`overflow-hidden px-4 transition-[max-height,opacity] duration-300 sm:px-6 ${
+                showControls ? "pointer-events-auto max-h-24 opacity-100" : "max-h-0 opacity-0"
+              }`}
+            >
+              <div className="relative mb-2 h-6">
+                <input
+                  type="range"
+                  min={0}
+                  max={duration}
+                  step={0.01}
+                  value={state.t}
+                  onChange={(event) => seek(Number(event.target.value))}
+                  aria-label="Seek"
+                  className="absolute inset-0 w-full cursor-pointer accent-(--punch)"
                 />
-              ))}
-            </div>
-            <div className="flex items-center gap-3 text-sm font-semibold text-ink">
-              <button
-                type="button"
-                onClick={toggle}
-                aria-label={state.playing && !ended ? "Pause" : "Play"}
-                className="grid size-10 cursor-pointer place-items-center rounded-full bg-surface/80 hover:bg-surface"
-              >
-                <PlayGlyph playing={state.playing && !ended} />
-              </button>
-              <span className="tabular-nums text-ink-dim">
-                {formatTime(state.t)} / {formatTime(duration)}
-              </span>
-              <span className="ml-1 hidden truncate text-ink-dim sm:inline">
-                {chapters.findLast((chapter) => chapter.start <= state.t)?.title ?? meta.name}
-              </span>
-              <span className="flex-1" />
-              <button
-                type="button"
-                onClick={() => setCaptions((on) => !on)}
-                aria-pressed={captions}
-                className={`h-10 cursor-pointer rounded-full px-4 font-display font-bold ${
-                  captions ? "bg-ink text-canvas" : "bg-surface/80 text-ink-dim"
-                }`}
-              >
-                CC
-              </button>
-              <button
-                type="button"
-                onClick={fullscreen}
-                aria-label="Fullscreen"
-                className="grid size-10 cursor-pointer place-items-center rounded-full bg-surface/80 hover:bg-surface"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  className="size-5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  aria-hidden="true"
+                {chapters.map((chapter) => (
+                  <span
+                    key={chapter.title}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-0 h-6 w-[2px] bg-ink/40"
+                    style={{ left: `${(chapter.start / duration) * 100}%` }}
+                  />
+                ))}
+              </div>
+              <div className="flex items-center gap-3 pb-3 text-sm font-semibold text-ink">
+                <button
+                  type="button"
+                  onClick={toggle}
+                  aria-label={state.playing && !ended ? "Pause" : "Play"}
+                  className="grid size-10 cursor-pointer place-items-center rounded-full bg-surface/80 hover:bg-surface"
                 >
-                  <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-                </svg>
-              </button>
+                  <PlayGlyph playing={state.playing && !ended} />
+                </button>
+                <span className="tabular-nums text-ink-dim">
+                  {formatTime(state.t)} / {formatTime(duration)}
+                </span>
+                <span className="ml-1 hidden truncate text-ink-dim sm:inline">
+                  {chapters.findLast((chapter) => chapter.start <= state.t)?.title ?? meta.name}
+                </span>
+                <span className="flex-1" />
+                <button
+                  type="button"
+                  onClick={() => setCaptions((on) => !on)}
+                  aria-pressed={captions}
+                  className={`h-10 cursor-pointer rounded-full px-4 font-display font-bold ${
+                    captions ? "bg-ink text-canvas" : "bg-surface/80 text-ink-dim"
+                  }`}
+                >
+                  CC
+                </button>
+                <button
+                  type="button"
+                  onClick={fullscreen}
+                  aria-label="Fullscreen"
+                  className="grid size-10 cursor-pointer place-items-center rounded-full bg-surface/80 hover:bg-surface"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="size-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                  </svg>
+                </button>
+              </div>
             </div>
           </div>
         </TutorialPlayer>

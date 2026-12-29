@@ -94,21 +94,28 @@ function Captions() {
 }
 
 /**
- * The current line at reading size for a small screen, where the board's own
- * captions would scale down too far. Render it as a player child, with
- * `captions={false}`; it sits under the player's box.
+ * The current line outside the scaled board. Render as a player child with
+ * `captions={false}` below a phone video or above the standalone controls.
  */
-export function CaptionBelow() {
+export function CaptionBelow({ aboveControls = false }: { aboveControls?: boolean }) {
   const caption = useCaptionLine();
   return (
     <p
       aria-live="off"
-      className="pointer-events-none absolute inset-x-0 top-full mt-3 min-h-[4.5em] text-center text-base font-semibold leading-snug text-balance"
+      className={`pointer-events-none text-center font-semibold leading-snug text-balance ${
+        aboveControls
+          ? "px-4 pb-[1em] text-[clamp(1rem,min(2vw,3.5dvh),2.5rem)]"
+          : "absolute inset-x-0 top-full mt-3 min-h-[4.5em] text-base"
+      }`}
     >
       {caption && (
         <span
           key={caption.line.id}
-          className="inline-block"
+          className={`inline-block ${
+            aboveControls
+              ? "max-w-[40em] rounded-[0.8em] border border-edge bg-surface/95 px-[1em] py-[0.4em] shadow-lg"
+              : ""
+          }`}
           style={{
             opacity: caption.shown,
             transform: `translateY(${(1 - caption.shown) * 6}px)`,
